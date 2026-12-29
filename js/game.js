@@ -52,10 +52,13 @@
         x: 0,
         y: 0,
         vx: 0,
+        vy: 0,
         tilt: 0,
         width: 52,
         height: 74,
-        speed: 380,
+        maxSpeed: 420,
+        accel: 2400,
+        friction: 11,
         animPhase: 0,
         scoopTimer: 0,
         scoopAngle: -Math.PI / 2,
@@ -65,6 +68,7 @@
       this.keys = new Set();
       this.pointerActive = false;
       this.pointerX = 0;
+      this.pointerY = 0;
 
       // Persistent stats & settings
       this.stats = this.loadStats();
@@ -200,22 +204,28 @@
         this.keys.delete(event.key.toLowerCase());
       });
 
-      // Pointer / touch steering
-      const updatePointer = (clientX) => {
+      window.addEventListener("blur", () => {
+        this.keys.clear();
+        this.pointerActive = false;
+      });
+
+      // Pointer / touch steering (X and Y)
+      const updatePointer = (clientX, clientY) => {
         const rect = this.canvas.getBoundingClientRect();
         this.pointerX = clientX - rect.left;
+        this.pointerY = clientY - rect.top;
       };
 
       this.canvas.addEventListener("pointerdown", (event) => {
         if (this.state !== GameState.PLAYING) return;
         this.pointerActive = true;
-        updatePointer(event.clientX);
+        updatePointer(event.clientX, event.clientY);
         this.canvas.setPointerCapture(event.pointerId);
       });
 
       this.canvas.addEventListener("pointermove", (event) => {
         if (!this.pointerActive || this.state !== GameState.PLAYING) return;
-        updatePointer(event.clientX);
+        updatePointer(event.clientX, event.clientY);
       });
 
       const endPointer = () => {
@@ -319,6 +329,12 @@
       const minX = this.bankWidth + margin;
       const maxX = this.width - this.bankWidth - margin;
       return Math.max(minX, Math.min(maxX, x));
+    }
+
+    clampVertical(y, margin) {
+      const minY = Math.max(88, margin + 62);
+      const maxY = this.height - margin - 14;
+      return Math.max(minY, Math.min(maxY, y));
     }
 
     seedBackgroundProps() {
@@ -641,26 +657,56 @@
     }
 
     updatePlayer(dt) {
-      const prevX = this.player.x;
-      let dir = 0;
-      if (this.keys.has("arrowleft") || this.keys.has("a")) dir -= 1;
-      if (this.keys.has("arrowright") || this.keys.has("d")) dir += 1;
+      let ix = 0;
+      let iy = 0;
+      if (this.keys.has("arrowleft") || this.keys.has("a")) ix -= 1;
+      if (this.keys.has("arrowright") || this.keys.has("d")) ix += 1;
+      if (this.keys.has("arrowup") || this.keys.has("w")) iy -= 1;
+      if (this.keys.has("arrowdown") || this.keys.has("s")) iy += 1;
 
-      if (dir !== 0) {
-        this.player.x += dir * this.player.speed * dt;
+      if (ix !== 0 || iy !== 0) {
+        // Normalize diagonal input for consistent movement speed
+        const mag = Math.hypot(ix, iy);
+        ix /= mag;
+        iy /= mag;
+        this.player.vx += ix * this.player.accel * dt;
+        this.player.vy += iy * this.player.accel * dt;
       } else if (this.pointerActive) {
-        const diff = this.pointerX - this.player.x;
-        const maxStep = this.player.speed * 1.4 * dt;
-        this.player.x += Math.max(-maxStep, Math.min(maxStep, diff));
+        const dx = this.pointerX - this.player.x;
+        const dy = this.pointerY - this.player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 4) {
+          const desiredSpeed = Math.min(this.player.maxSpeed * 1.25, dist * 8);
+          this.player.vx += ((dx / dist) * desiredSpeed - this.player.vx) * Math.min(1, dt * 14);
+          this.player.vy += ((dy / dist) * desiredSpeed - this.player.vy) * Math.min(1, dt * 14);
+        } else {
+          this.player.vx *= Math.max(0, 1 - this.player.friction * dt);
+          this.player.vy *= Math.max(0, 1 - this.player.friction * dt);
+        }
+      } else {
+        // Smooth damping when no key is held
+        const damping = Math.exp(-this.player.friction * dt);
+        this.player.vx *= damping;
+        this.player.vy *= damping;
+        if (Math.abs(this.player.vx) < 2) this.player.vx = 0;
+        if (Math.abs(this.player.vy) < 2) this.player.vy = 0;
       }
 
-      this.player.x = this.clampToRiver(this.player.x, this.player.width / 2);
+      // Clamp total velocity to maxSpeed
+      const speed = Math.hypot(this.player.vx, this.player.vy);
+      if (speed > this.player.maxSpeed) {
+        const scale = this.player.maxSpeed / speed;
+        this.player.vx *= scale;
+        this.player.vy *= scale;
+      }
+
+      this.player.x = this.clampToRiver(this.player.x + this.player.vx * dt, this.player.width / 2);
+      this.player.y = this.clampVertical(this.player.y + this.player.vy * dt, this.player.height / 2);
 
       // Motion lean & animation timers for the river-cleaner character
-      this.player.vx = dt > 0 ? (this.player.x - prevX) / dt : 0;
-      const targetTilt = Math.max(-0.22, Math.min(0.22, this.player.vx / 1400));
-      this.player.tilt += (targetTilt - this.player.tilt) * Math.min(1, dt * 10);
-      const speedFactor = 1 + Math.min(1.8, Math.abs(this.player.vx) / 220);
+      const targetTilt = Math.max(-0.24, Math.min(0.24, this.player.vx / 1300));
+      this.player.tilt += (targetTilt - this.player.tilt) * Math.min(1, dt * 11);
+      const speedFactor = 1 + Math.min(2, speed / 210);
       this.player.animPhase += dt * 4.5 * speedFactor;
 
       if (this.player.scoopTimer > 0) {
@@ -693,8 +739,29 @@
       });
     }
 
+    getScoopNetWorldPos() {
+      const isScooping = this.player.scoopTimer > 0;
+      const scoopProgress = isScooping ? Math.sin((this.player.scoopTimer / 0.28) * Math.PI) : 0;
+      const localAngle = isScooping
+        ? this.player.scoopAngle - this.player.tilt
+        : -Math.PI / 2 + Math.sin(this.player.animPhase * 0.9) * 0.22;
+      const handleLen = 30 + scoopProgress * 18;
+      const handX = 8;
+      const handY = -4;
+      const lx = handX + Math.cos(localAngle) * handleLen;
+      const ly = handY + Math.sin(localAngle) * handleLen;
+      const cos = Math.cos(this.player.tilt);
+      const sin = Math.sin(this.player.tilt);
+      return {
+        x: this.player.x + lx * cos - ly * sin,
+        y: this.player.y + lx * sin + ly * cos,
+        radius: 13,
+      };
+    }
+
     updateTrash(dt, currentSpeed, diff) {
-      const collectRadius = this.player.width * 0.62;
+      const hullRadius = this.player.width * 0.56;
+      const net = this.getScoopNetWorldPos();
 
       for (let i = this.trash.length - 1; i >= 0; i -= 1) {
         const item = this.trash[i];
@@ -706,16 +773,18 @@
           item.radius + 4
         );
 
-        const dx = item.x - this.player.x;
-        const dy = item.y - this.player.y;
-        const dist = Math.hypot(dx, dy);
+        // Accurate collision against both the boat hull and the scoop net hoop
+        const hullDx = item.x - this.player.x;
+        const hullDy = item.y - this.player.y;
+        const hitHull = Math.hypot(hullDx, hullDy) <= hullRadius + item.radius * 0.78;
+        const hitNet = Math.hypot(item.x - net.x, item.y - net.y) <= net.radius + item.radius * 0.85;
 
-        if (dist <= collectRadius + item.radius * 0.7) {
+        if (hitHull || hitNet) {
           this.score += item.points;
           this.coinsThisRun += item.coins;
           this.collectedThisRun += 1;
           this.player.scoopTimer = 0.28;
-          this.player.scoopAngle = Math.atan2(dy, dx);
+          this.player.scoopAngle = Math.atan2(hullDy, hullDx);
           if (this.wasteRun[item.kind] !== undefined) {
             this.wasteRun[item.kind] += 1;
           }
