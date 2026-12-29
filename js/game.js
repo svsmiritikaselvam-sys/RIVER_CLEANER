@@ -131,6 +131,7 @@
         duration: 0.38,
         cooldown: 0,
         maxCooldown: 1.4,
+        charges: 5,
       };
       this.audioCtx = null;
 
@@ -564,6 +565,7 @@
       this.hazardCooldown = 0;
       this.pulse.active = false;
       this.pulse.cooldown = 0;
+      this.pulse.charges = this.isTutorial ? 99 : this.gameMode === "heavy" ? 3 : this.gameMode === "polluted" ? 4 : 5;
       this.pointerActive = false;
 
       if (!this.isTutorial) {
@@ -866,6 +868,14 @@
 
     triggerCleanPulse() {
       if (this.pulse.cooldown > 0 || this.pulse.active) return;
+      if (this.pulse.charges <= 0) {
+        this.spawnPopup(this.player.x, this.player.y - 24, "No Pulse Charges!", "#fca5a5");
+        this.playSound("miss");
+        return;
+      }
+      if (!this.isTutorial) {
+        this.pulse.charges -= 1;
+      }
       const net = this.getScoopNetWorldPos();
       this.pulse.active = true;
       this.pulse.x = net.x;
@@ -875,6 +885,9 @@
       this.pulse.cooldown = this.pulse.maxCooldown;
       this.player.scoopTimer = 0.28;
       this.playSound("pulse");
+      if (!this.isTutorial) {
+        this.spawnPopup(this.player.x, this.player.y - 28, `Charges: ${this.pulse.charges}`, "#7dd3fc");
+      }
 
       // Bonus reward when sweeping nearby trash with the cleaning tool
       let swept = 0;
@@ -1159,13 +1172,14 @@
       }
 
       this.currentZones = [];
+      const currentPower = isHeavy ? 185 : isPolluted ? 140 : 115;
       for (let i = 0; i < 2; i += 1) {
         this.currentZones.push({
           x: this.bankWidth + riverSpan * (i === 0 ? 0.3 : 0.7),
           y: i * (this.height * 0.55) - 100,
-          width: 58,
-          height: 160,
-          pushX: i === 0 ? 115 : -115,
+          width: isHeavy ? 72 : 58,
+          height: isHeavy ? 180 : 160,
+          pushX: i === 0 ? currentPower : -currentPower,
         });
       }
     }
