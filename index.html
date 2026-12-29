@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eaf7f4">
+    <title>River Cleaner</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <div>
+          <p class="eyebrow">A little care goes a long way</p>
+          <h1>River Cleaner</h1>
+        </div>
+        <p class="score" aria-live="polite">Collected <span id="score">0</span></p>
+      </header>
+
+      <section class="game-panel" aria-label="River Cleaner game">
+        <canvas id="game-canvas" aria-label="River. Click or tap litter to collect it.">
+          Your browser does not support the HTML canvas.
+        </canvas>
+      </section>
+
+      <p class="instructions">Click or tap the litter to clean up the river.</p>
+    </main>
+  </body>
+</html>
