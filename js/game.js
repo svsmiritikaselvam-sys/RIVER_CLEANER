@@ -82,6 +82,8 @@
       this.health = 100;
       this.timeLeft = 60;
       this.missionGoal = 15;
+      this.isTutorial = false;
+      this.tutorialLane = 0;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
@@ -266,7 +268,8 @@
       this.canvas.addEventListener("pointercancel", endPointer);
 
       // Main menu buttons
-      this.ui.startBtn.addEventListener("click", () => this.startGame());
+      this.ui.startBtn.addEventListener("click", () => this.startGame(false));
+      this.ui.tutorialBtn.addEventListener("click", () => this.startGame(true));
       this.ui.dashboardBtn.addEventListener("click", () => {
         this.syncDashboard();
         this.openModal(this.ui.dashboardOverlay);
@@ -505,12 +508,20 @@
       }
     }
 
-    startGame() {
+    startGame(isTutorial = false) {
       this.state = GameState.PLAYING;
+      this.isTutorial = Boolean(isTutorial);
+      this.tutorialLane = 0;
       this.score = 0;
       this.health = 100;
-      this.timeLeft = 60;
-      this.missionGoal = this.settings.difficulty === "hard" ? 20 : this.settings.difficulty === "easy" ? 12 : 15;
+      this.timeLeft = this.isTutorial ? 90 : 60;
+      this.missionGoal = this.isTutorial
+        ? 8
+        : this.settings.difficulty === "hard"
+          ? 20
+          : this.settings.difficulty === "easy"
+            ? 12
+            : 15;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
@@ -677,7 +688,11 @@
 
     update(dt) {
       const diff = DIFFICULTY_CONFIG[this.settings.difficulty] || DIFFICULTY_CONFIG.normal;
-      const baseFlow = this.state === GameState.PLAYING ? diff.baseSpeed + Math.min(140, this.elapsed * 3.5) : 78;
+      const baseFlow = this.state === GameState.PLAYING
+        ? this.isTutorial
+          ? 78
+          : diff.baseSpeed + Math.min(140, this.elapsed * 3.5)
+        : 78;
       const currentSpeed = this.state === GameState.PAUSED ? 0 : baseFlow;
 
       this.scrollOffset = (this.scrollOffset + currentSpeed * dt) % 90;
@@ -1017,10 +1032,36 @@
     updateSpawner(dt, diff) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.spawnTrash();
-        const interval = Math.max(diff.spawnMin, diff.spawnBase - this.elapsed * 0.015);
-        this.spawnTimer = interval + Math.random() * 0.35;
+        if (this.isTutorial) {
+          this.spawnTutorialTrash();
+          this.spawnTimer = 1.9;
+        } else {
+          this.spawnTrash();
+          const interval = Math.max(diff.spawnMin, diff.spawnBase - this.elapsed * 0.015);
+          this.spawnTimer = interval + Math.random() * 0.35;
+        }
       }
+    }
+
+    spawnTutorialTrash() {
+      const lanes = [0.3, 0.5, 0.7];
+      const laneRatio = lanes[this.tutorialLane % lanes.length];
+      this.tutorialLane += 1;
+      const template = TRASH_TYPES[this.tutorialLane % 3]; // bottle, can, bag
+      const x = this.bankWidth + (this.width - this.bankWidth * 2) * laneRatio;
+      this.trash.push({
+        ...template,
+        scale: 1.05,
+        radius: template.radius * 1.05,
+        x,
+        y: -26,
+        rotation: 0,
+        spin: 0.6,
+        driftPhase: 0,
+        driftSpeed: 4,
+        bobPhase: 0,
+        speedMult: 0.9,
+      });
     }
 
     spawnTrash() {
@@ -1170,6 +1211,9 @@
         this.drawPlayer(ctx);
         this.drawParticles(ctx);
         this.drawPopups(ctx);
+        if (this.isTutorial && this.state === GameState.PLAYING) {
+          this.drawTutorialBanner(ctx);
+        }
       } else {
         // Gentle drifting boat silhouette on the menu screen
         this.drawMenuBoat(ctx);
@@ -1179,13 +1223,46 @@
       this.drawButterflies(ctx);
     }
 
+    drawTutorialBanner(ctx) {
+      const msg =
+        this.collectedThisRun < 2
+          ? "Tutorial: Move with Arrow keys / WASD or drag to scoop the bottle!"
+          : this.collectedThisRun < 5
+            ? "Great job! Press E or F to sweep nearby waste with your net pulse!"
+            : "Almost done! Collect 8 items to finish the clean river tutorial.";
+      ctx.save();
+      ctx.font = "600 15px 'Segoe UI', system-ui, sans-serif";
+      const tw = ctx.measureText(msg).width;
+      const bw = Math.min(this.width - 32, tw + 34);
+      const bx = (this.width - bw) / 2;
+      const by = this.height - 52;
+      ctx.fillStyle = "rgba(6, 36, 50, 0.82)";
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 36, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#e0f2fe";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(msg, this.width / 2, by + 18);
+      ctx.restore();
+    }
+
     drawRiver(ctx) {
       const grad = ctx.createLinearGradient(this.bankWidth, 0, this.width - this.bankWidth, 0);
-      grad.addColorStop(0, "#0b4f6c");
-      grad.addColorStop(0.28, "#0e7fa3");
-      grad.addColorStop(0.5, "#159ec2");
-      grad.addColorStop(0.72, "#0e7fa3");
-      grad.addColorStop(1, "#0b4f6c");
+      if (this.isTutorial) {
+        grad.addColorStop(0, "#0891b2");
+        grad.addColorStop(0.5, "#22d3ee");
+        grad.addColorStop(1, "#0891b2");
+      } else {
+        grad.addColorStop(0, "#0b4f6c");
+        grad.addColorStop(0.28, "#0e7fa3");
+        grad.addColorStop(0.5, "#159ec2");
+        grad.addColorStop(0.72, "#0e7fa3");
+        grad.addColorStop(1, "#0b4f6c");
+      }
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, this.width, this.height);
 
@@ -1841,6 +1918,7 @@
     soundToggle: document.getElementById("sound-toggle"),
     particlesToggle: document.getElementById("particles-toggle"),
     startBtn: document.getElementById("start-btn"),
+    tutorialBtn: document.getElementById("tutorial-btn"),
     dashboardBtn: document.getElementById("dashboard-btn"),
     instructionsBtn: document.getElementById("instructions-btn"),
     settingsBtn: document.getElementById("settings-btn"),
