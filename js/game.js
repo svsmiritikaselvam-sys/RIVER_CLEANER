@@ -83,6 +83,8 @@
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
+      this.disturbedThisRun = 0;
+      this.safeStreak = 0;
       this.wasteRun = { bottle: 0, can: 0, bag: 0 };
       this.elapsed = 0;
       this.scrollOffset = 0;
@@ -134,6 +136,7 @@
         gamesPlayed: 0,
         trashCollected: 0,
         totalMissed: 0,
+        totalDisturbed: 0,
         lastScore: 0,
         waste: { bottle: 0, can: 0, bag: 0 },
       };
@@ -150,6 +153,7 @@
           gamesPlayed: Number(parsed.gamesPlayed) || 0,
           trashCollected: Number(parsed.trashCollected) || 0,
           totalMissed: Number(parsed.totalMissed) || 0,
+          totalDisturbed: Number(parsed.totalDisturbed) || 0,
           lastScore: Number(parsed.lastScore) || 0,
           waste: {
             bottle: Number(waste.bottle) || 0,
@@ -506,6 +510,8 @@
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
+      this.disturbedThisRun = 0;
+      this.safeStreak = 0;
       this.wasteRun = { bottle: 0, can: 0, bag: 0 };
       this.elapsed = 0;
       this.spawnTimer = 0.6;
@@ -541,6 +547,7 @@
       this.stats.coins += this.coinsThisRun;
       this.stats.trashCollected += this.collectedThisRun;
       this.stats.totalMissed += this.missedThisRun;
+      this.stats.totalDisturbed = (this.stats.totalDisturbed || 0) + this.disturbedThisRun;
       this.stats.waste.bottle += this.wasteRun.bottle;
       this.stats.waste.can += this.wasteRun.can;
       this.stats.waste.bag += this.wasteRun.bag;
@@ -579,8 +586,10 @@
       const liveCoins = this.stats.coins + (this.state === GameState.PLAYING ? this.coinsThisRun : 0);
       const liveTrash = this.stats.trashCollected + (this.state === GameState.PLAYING ? this.collectedThisRun : 0);
       const liveMissed = this.stats.totalMissed + (this.state === GameState.PLAYING ? this.missedThisRun : 0);
+      const liveDisturbed = (this.stats.totalDisturbed || 0) + (this.state === GameState.PLAYING ? this.disturbedThisRun : 0);
       const totalSeen = liveTrash + liveMissed;
-      const safetyPct = totalSeen > 0 ? Math.round((liveTrash / totalSeen) * 100) : 100;
+      const baseSafety = totalSeen > 0 ? Math.round((liveTrash / totalSeen) * 100) : 100;
+      const safetyPct = Math.max(0, Math.min(100, baseSafety - liveDisturbed * 3));
 
       const unlocked = LEVELS.filter((lvl) => liveTotalScore >= lvl.requiredScore);
       const currentLevel = unlocked[unlocked.length - 1] || LEVELS[0];
@@ -860,7 +869,7 @@
         a.phase += dt * tailRate;
         if (a.scaredTimer > 0) a.scaredTimer = Math.max(0, a.scaredTimer - dt);
 
-        // Interactive avoidance when the boat or cleaning pulse is nearby
+        // Interactive avoidance & harmful disturbance detection
         if (this.state === GameState.PLAYING) {
           const dx = a.x - this.player.x;
           const dy = a.y - this.player.y;
@@ -870,7 +879,24 @@
             const push = (this.pulse.active ? 190 : 120) * (1 - dist / fleeRange);
             a.vx += (dx / dist) * push * dt * 4;
             a.vy += (dy / dist) * push * dt * 4;
-            a.scaredTimer = 0.6;
+            a.scaredTimer = Math.max(a.scaredTimer, 0.6);
+          }
+
+          // Detect close/harmful collision with wildlife
+          const hitDist = this.player.width * 0.45 + a.size * 0.75;
+          a.hitCooldown = Math.max(0, (a.hitCooldown || 0) - dt);
+          if (dist < hitDist && a.hitCooldown <= 0) {
+            a.hitCooldown = 1.6;
+            this.disturbedThisRun += 1;
+            this.safeStreak = 0;
+            this.health = Math.max(0, this.health - 4);
+            this.spawnPopup(a.x, a.y - 14, "-Safety!", "#f87171");
+            this.playSound("miss");
+            this.syncHud();
+            if (this.health <= 0) {
+              this.endGame();
+              return;
+            }
           }
         }
 
@@ -1037,8 +1063,10 @@
         const hitNet = Math.hypot(item.x - net.x, item.y - net.y) <= net.radius + item.radius * 0.85;
 
         if (hitHull || hitNet) {
-          this.score += item.points;
-          this.coinsThisRun += item.coins;
+          this.safeStreak += 1;
+          const safeBonus = this.safeStreak > 0 && this.safeStreak % 3 === 0 ? 5 : 0;
+          this.score += item.points + safeBonus;
+          this.coinsThisRun += item.coins + (safeBonus > 0 ? 1 : 0);
           this.collectedThisRun += 1;
           this.player.scoopTimer = 0.28;
           this.player.scoopAngle = Math.atan2(hullDy, hullDx);
@@ -1048,7 +1076,11 @@
           if (this.settings.particles) {
             this.spawnCollectBurst(item.x, item.y, item.accent);
           }
-          this.spawnPopup(item.x, item.y - 8, `+${item.points}`, "#ffffff");
+          if (safeBonus > 0) {
+            this.spawnPopup(item.x, item.y - 12, `Safe Clean +${item.points + safeBonus}!`, "#6ee7b7");
+          } else {
+            this.spawnPopup(item.x, item.y - 8, `+${item.points}`, "#ffffff");
+          }
           this.playSound("collect");
           this.trash.splice(i, 1);
           this.syncHud();
