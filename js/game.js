@@ -30,6 +30,9 @@
     { kind: "bottle", color: "#38bdf8", accent: "#e0f2fe", radius: 15, points: 10, coins: 2, damage: 10 },
     { kind: "can", color: "#fb7185", accent: "#ffe4e6", radius: 13, points: 15, coins: 3, damage: 12 },
     { kind: "bag", color: "#e2e8f0", accent: "#94a3b8", radius: 17, points: 20, coins: 4, damage: 14 },
+    { kind: "wrapper", color: "#fbbf24", accent: "#fef3c7", radius: 12, points: 12, coins: 2, damage: 8 },
+    { kind: "cup", color: "#f8fafc", accent: "#ef4444", radius: 14, points: 14, coins: 3, damage: 10 },
+    { kind: "tire", color: "#334155", accent: "#94a3b8", radius: 19, points: 25, coins: 5, damage: 16 },
   ];
 
   class RiverCleanerEngine {
@@ -725,17 +728,23 @@
 
     spawnTrash() {
       const template = TRASH_TYPES[Math.floor(Math.random() * TRASH_TYPES.length)];
-      const margin = template.radius + 10;
+      const scale = 0.8 + Math.random() * 0.55;
+      const radius = template.radius * scale;
+      const margin = radius + 12;
       const x = this.bankWidth + margin + Math.random() * Math.max(20, this.width - (this.bankWidth + margin) * 2);
 
       this.trash.push({
         ...template,
+        scale,
+        radius,
         x,
-        y: -template.radius - 10,
+        y: -radius - 14 - Math.random() * 30,
         rotation: Math.random() * Math.PI * 2,
-        spin: (Math.random() - 0.5) * 2.2,
+        spin: (Math.random() - 0.5) * 2.4,
         driftPhase: Math.random() * Math.PI * 2,
-        driftSpeed: 12 + Math.random() * 18,
+        driftSpeed: 12 + Math.random() * 22,
+        bobPhase: Math.random() * Math.PI * 2,
+        speedMult: 0.86 + Math.random() * 0.3,
       });
     }
 
@@ -765,9 +774,10 @@
 
       for (let i = this.trash.length - 1; i >= 0; i -= 1) {
         const item = this.trash[i];
-        item.y += currentSpeed * dt;
+        item.y += currentSpeed * (item.speedMult || 1) * dt;
         item.rotation += item.spin * dt;
         item.driftPhase += dt * 2.1;
+        item.bobPhase = (item.bobPhase || 0) + dt * 3.4;
         item.x = this.clampToRiver(
           item.x + Math.sin(item.driftPhase) * item.driftSpeed * dt,
           item.radius + 4
@@ -1143,17 +1153,33 @@
 
     drawTrash(ctx) {
       for (const item of this.trash) {
+        const bob = 1 + Math.sin(item.bobPhase || 0) * 0.06;
+        const scale = (item.scale || 1) * bob;
+
         ctx.save();
         ctx.translate(item.x, item.y);
+
+        // Soft animated water ripple ring around floating garbage
+        ctx.strokeStyle = "rgba(224, 248, 255, 0.35)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 3, item.radius * (1.12 + (bob - 1) * 1.4), item.radius * 0.78, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
         ctx.rotate(item.rotation);
+        ctx.scale(scale, scale);
 
         if (item.kind === "bottle") {
           ctx.fillStyle = item.color;
           ctx.beginPath();
           ctx.roundRect(-7, -14, 14, 24, 5);
           ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.45)";
+          ctx.fillRect(-4, -7, 3, 12);
           ctx.fillStyle = item.accent;
           ctx.fillRect(-4, -18, 8, 5);
+          ctx.fillStyle = "#0284c7";
+          ctx.fillRect(-4.5, -20, 9, 3);
         } else if (item.kind === "can") {
           ctx.fillStyle = item.color;
           ctx.beginPath();
@@ -1161,7 +1187,9 @@
           ctx.fill();
           ctx.fillStyle = item.accent;
           ctx.fillRect(-8, -3, 16, 5);
-        } else {
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillRect(-7, -11, 14, 3);
+        } else if (item.kind === "bag") {
           ctx.fillStyle = item.color;
           ctx.beginPath();
           ctx.arc(0, 2, 13, 0, Math.PI * 2);
@@ -1172,6 +1200,57 @@
           ctx.arc(-5, -10, 4, Math.PI, 0);
           ctx.arc(5, -10, 4, Math.PI, 0);
           ctx.stroke();
+        } else if (item.kind === "wrapper") {
+          ctx.fillStyle = item.color;
+          ctx.beginPath();
+          ctx.moveTo(-13, -6);
+          ctx.lineTo(-7, -8);
+          ctx.lineTo(7, -8);
+          ctx.lineTo(13, -6);
+          ctx.lineTo(10, 0);
+          ctx.lineTo(13, 6);
+          ctx.lineTo(7, 8);
+          ctx.lineTo(-7, 8);
+          ctx.lineTo(-13, 6);
+          ctx.lineTo(-10, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = item.accent;
+          ctx.fillRect(-5, -4, 10, 8);
+        } else if (item.kind === "cup") {
+          ctx.fillStyle = item.color;
+          ctx.beginPath();
+          ctx.moveTo(-9, -11);
+          ctx.lineTo(9, -11);
+          ctx.lineTo(6, 12);
+          ctx.lineTo(-6, 12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = item.accent;
+          ctx.fillRect(-10, -13, 20, 4);
+          ctx.strokeStyle = "#f97316";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(2, -13);
+          ctx.lineTo(5, -20);
+          ctx.stroke();
+        } else {
+          // Floating rubber tire
+          ctx.fillStyle = item.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, 17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#0e7fa3";
+          ctx.beginPath();
+          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = item.accent;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 13, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
         }
 
         ctx.restore();
