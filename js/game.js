@@ -83,6 +83,10 @@
       this.ripples = [];
       this.glints = [];
       this.lilyPads = [];
+      this.rocks = [];
+      this.bridges = [];
+      this.butterflies = [];
+      this.bankFlowers = [];
 
       this.applySettingsToUi();
       this.bindEvents();
@@ -338,17 +342,67 @@
       }
 
       this.lilyPads = [];
-      for (let i = 0; i < 7; i += 1) {
+      for (let i = 0; i < 8; i += 1) {
         const onLeft = i % 2 === 0;
-        const offset = 18 + Math.random() * Math.min(54, riverSpan * 0.2);
+        const offset = 18 + Math.random() * Math.min(58, riverSpan * 0.22);
         this.lilyPads.push({
           x: onLeft ? this.bankWidth + offset : this.width - this.bankWidth - offset,
           y: Math.random() * this.height,
-          radius: 12 + Math.random() * 9,
+          radius: 11 + Math.random() * 9,
           rotation: Math.random() * Math.PI * 2,
-          hasFlower: Math.random() > 0.45,
+          hasFlower: Math.random() > 0.4,
+          flowerColor: i % 3 === 0 ? "#fde047" : "#fbcfe8",
           onLeft,
           offset,
+        });
+      }
+
+      // Shoreline mossy rocks with water foam
+      this.rocks = [];
+      for (let i = 0; i < 10; i += 1) {
+        const onLeft = i % 2 === 0;
+        const radius = 12 + Math.random() * 14;
+        const edgeOffset = Math.random() * 16 - 4;
+        this.rocks.push({
+          onLeft,
+          edgeOffset,
+          y: (i / 10) * (this.height + 160) - 80,
+          radius,
+          shade: Math.random() > 0.5 ? "#64748b" : "#475569",
+          moss: Math.random() > 0.35,
+        });
+      }
+
+      // Wooden footbridges spanning the river
+      this.bridges = [
+        { y: this.height * 0.22, plankCount: 6 },
+        { y: this.height * 0.78 - this.height * 1.15, plankCount: 6 },
+      ];
+
+      // Colorful bank wildflowers
+      this.bankFlowers = [];
+      const flowerColors = ["#fb7185", "#facc15", "#f472b6", "#fef08a", "#c084fc"];
+      for (let i = 0; i < 24; i += 1) {
+        this.bankFlowers.push({
+          onLeft: i % 2 === 0,
+          ratio: 0.14 + Math.random() * 0.68,
+          y: Math.random() * this.height,
+          color: flowerColors[i % flowerColors.length],
+          size: 3 + Math.random() * 2.5,
+        });
+      }
+
+      // Drifting butterflies for lively nature ambience
+      this.butterflies = [];
+      const wingColors = ["#fde047", "#f472b6", "#38bdf8", "#fb923c"];
+      for (let i = 0; i < 5; i += 1) {
+        this.butterflies.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          vx: (Math.random() > 0.5 ? 1 : -1) * (24 + Math.random() * 20),
+          vy: (Math.random() - 0.5) * 18,
+          phase: Math.random() * Math.PI * 2,
+          color: wingColors[i % wingColors.length],
         });
       }
     }
@@ -548,6 +602,37 @@
           pad.y = -pad.radius - Math.random() * 60;
         }
       }
+
+      for (const rock of this.rocks) {
+        rock.y += baseSpeed * dt;
+        if (rock.y - rock.radius > this.height + 40) {
+          rock.y = -rock.radius - 40 - Math.random() * 80;
+        }
+      }
+
+      for (const bridge of this.bridges) {
+        bridge.y += baseSpeed * dt;
+        if (bridge.y > this.height + 160) {
+          bridge.y = -180 - Math.random() * 260;
+        }
+      }
+
+      for (const flower of this.bankFlowers) {
+        flower.y += baseSpeed * dt;
+        if (flower.y > this.height + 20) {
+          flower.y = -20;
+        }
+      }
+
+      for (const b of this.butterflies) {
+        b.phase += dt * 11;
+        b.x += b.vx * dt;
+        b.y += (b.vy + Math.sin(this.waveTime * 2 + b.phase * 0.1) * 14) * dt;
+        if (b.x < -20) b.x = this.width + 20;
+        if (b.x > this.width + 20) b.x = -20;
+        if (b.y < -20) b.y = this.height + 20;
+        if (b.y > this.height + 20) b.y = -20;
+      }
     }
 
     updatePlayer(dt) {
@@ -671,6 +756,7 @@
 
       this.drawRiver(ctx);
       this.drawLilyPads(ctx);
+      this.drawRocks(ctx);
       this.drawBanks(ctx);
 
       if (this.state === GameState.PLAYING || this.state === GameState.PAUSED || this.state === GameState.GAME_OVER) {
@@ -681,6 +767,9 @@
         // Gentle drifting boat silhouette on the menu screen
         this.drawMenuBoat(ctx);
       }
+
+      this.drawBridges(ctx);
+      this.drawButterflies(ctx);
     }
 
     drawRiver(ctx) {
@@ -743,9 +832,9 @@
         ctx.fill();
 
         if (pad.hasFlower) {
-          ctx.fillStyle = "#fbcfe8";
+          ctx.fillStyle = pad.flowerColor || "#fbcfe8";
           ctx.beginPath();
-          ctx.arc(0, 0, pad.radius * 0.32, 0, Math.PI * 2);
+          ctx.arc(0, 0, pad.radius * 0.34, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = "#fde047";
           ctx.beginPath();
@@ -756,39 +845,189 @@
       }
     }
 
+    drawRocks(ctx) {
+      for (const rock of this.rocks) {
+        const x = rock.onLeft
+          ? this.bankWidth + rock.edgeOffset
+          : this.width - this.bankWidth - rock.edgeOffset;
+        const y = rock.y;
+        const r = rock.radius;
+        const foamPulse = 1 + Math.sin(this.waveTime * 3.2 + y * 0.05) * 0.12;
+
+        // Animated water foam ring around rock
+        ctx.save();
+        ctx.strokeStyle = "rgba(224, 250, 255, 0.55)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 3, r * 1.18 * foamPulse, r * 0.9 * foamPulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Shadow
+        ctx.fillStyle = "rgba(3, 30, 44, 0.32)";
+        ctx.beginPath();
+        ctx.ellipse(x + 2, y + 5, r, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Boulder body
+        ctx.fillStyle = rock.shade;
+        ctx.beginPath();
+        ctx.ellipse(x, y, r, r * 0.75, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Highlight
+        ctx.fillStyle = "rgba(226, 232, 240, 0.28)";
+        ctx.beginPath();
+        ctx.ellipse(x - r * 0.26, y - r * 0.22, r * 0.42, r * 0.25, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Moss patch
+        if (rock.moss) {
+          ctx.fillStyle = "rgba(74, 222, 128, 0.55)";
+          ctx.beginPath();
+          ctx.ellipse(x + r * 0.18, y - r * 0.12, r * 0.35, r * 0.2, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    drawBridges(ctx) {
+      const bridgeHeight = 46;
+      const startX = Math.max(0, this.bankWidth - 18);
+      const endX = Math.min(this.width, this.width - this.bankWidth + 18);
+      const span = endX - startX;
+
+      for (const bridge of this.bridges) {
+        const y = bridge.y;
+        if (y + bridgeHeight + 30 < 0 || y - 30 > this.height) continue;
+
+        ctx.save();
+        // Water shadow beneath bridge
+        ctx.fillStyle = "rgba(3, 28, 42, 0.28)";
+        ctx.fillRect(startX, y + 14, span, bridgeHeight);
+
+        // Wooden deck planks
+        ctx.fillStyle = "#92400e";
+        ctx.fillRect(startX, y, span, bridgeHeight);
+
+        ctx.fillStyle = "#b45309";
+        const plankW = 24;
+        for (let x = startX + 2; x < endX - 6; x += plankW) {
+          ctx.fillRect(x, y + 2, plankW - 4, bridgeHeight - 4);
+        }
+
+        // Top & bottom wooden railings
+        ctx.fillStyle = "#78350f";
+        ctx.fillRect(startX - 4, y - 5, span + 8, 7);
+        ctx.fillRect(startX - 4, y + bridgeHeight - 2, span + 8, 7);
+
+        // Railing posts
+        ctx.fillStyle = "#d97706";
+        for (let x = startX + 6; x <= endX - 6; x += 56) {
+          ctx.fillRect(x, y - 7, 6, 11);
+          ctx.fillRect(x, y + bridgeHeight - 4, 6, 11);
+        }
+        ctx.restore();
+      }
+    }
+
+    drawButterflies(ctx) {
+      for (const b of this.butterflies) {
+        const flap = Math.abs(Math.sin(b.phase)) * 6 + 2;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.ellipse(-flap * 0.5, 0, flap, 3.2, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(flap * 0.5, 0, flap, 3.2, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(-1, -3, 2, 6);
+        ctx.restore();
+      }
+    }
+
     drawBanks(ctx) {
-      // Grass banks
-      ctx.fillStyle = "#246638";
+      // Rich layered grass banks
+      const leftGrad = ctx.createLinearGradient(0, 0, this.bankWidth, 0);
+      leftGrad.addColorStop(0, "#14532d");
+      leftGrad.addColorStop(0.7, "#1f6f3b");
+      leftGrad.addColorStop(1, "#34a853");
+      ctx.fillStyle = leftGrad;
       ctx.fillRect(0, 0, this.bankWidth, this.height);
+
+      const rightGrad = ctx.createLinearGradient(this.width - this.bankWidth, 0, this.width, 0);
+      rightGrad.addColorStop(0, "#34a853");
+      rightGrad.addColorStop(0.3, "#1f6f3b");
+      rightGrad.addColorStop(1, "#14532d");
+      ctx.fillStyle = rightGrad;
       ctx.fillRect(this.width - this.bankWidth, 0, this.bankWidth, this.height);
 
       // Shoreline foam edge
-      ctx.fillStyle = "rgba(186, 238, 252, 0.55)";
+      ctx.fillStyle = "rgba(186, 242, 255, 0.6)";
       ctx.fillRect(this.bankWidth - 5, 0, 5, this.height);
       ctx.fillRect(this.width - this.bankWidth, 0, 5, this.height);
 
-      // Scrolling bushes & trees along banks
+      // Grass blades & reeds along shoreline
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 2;
+      for (let y = -45 + this.scrollOffset; y < this.height + 45; y += 30) {
+        const sway = Math.sin(this.waveTime * 2.4 + y * 0.04) * 4;
+        ctx.beginPath();
+        ctx.moveTo(this.bankWidth - 4, y);
+        ctx.lineTo(this.bankWidth - 11 + sway, y - 8);
+        ctx.moveTo(this.width - this.bankWidth + 4, y + 12);
+        ctx.lineTo(this.width - this.bankWidth + 11 - sway, y + 4);
+        ctx.stroke();
+      }
+
+      // Wildflowers
+      for (const f of this.bankFlowers) {
+        const fx = f.onLeft
+          ? f.ratio * this.bankWidth
+          : this.width - f.ratio * this.bankWidth;
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.arc(fx, f.y, f.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(fx, f.y, f.size * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Scrolling colorful trees & shrubs along banks
       const step = 90;
       for (let y = -step + this.scrollOffset; y < this.height + step; y += step) {
-        const sway = Math.sin(this.waveTime * 1.6 + y * 0.02) * 2;
-        ctx.fillStyle = "#3a8f50";
+        const sway = Math.sin(this.waveTime * 1.6 + y * 0.02) * 2.5;
+        const treeR = Math.min(24, this.bankWidth * 0.34);
+
+        // Left tree shadow + layered canopy
+        ctx.fillStyle = "rgba(10, 42, 24, 0.32)";
         ctx.beginPath();
-        ctx.arc(this.bankWidth * 0.45 + sway, y, Math.min(22, this.bankWidth * 0.32), 0, Math.PI * 2);
+        ctx.arc(this.bankWidth * 0.48 + 4, y + 5, treeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#2e8b57";
+        ctx.beginPath();
+        ctx.arc(this.bankWidth * 0.44 + sway, y, treeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#4ade80";
+        ctx.beginPath();
+        ctx.arc(this.bankWidth * 0.36 + sway, y - 5, treeR * 0.58, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "#4caf64";
+        // Right tree shadow + layered canopy
+        ctx.fillStyle = "rgba(10, 42, 24, 0.32)";
         ctx.beginPath();
-        ctx.arc(this.bankWidth * 0.38 + sway, y - 4, Math.min(13, this.bankWidth * 0.2), 0, Math.PI * 2);
+        ctx.arc(this.width - this.bankWidth * 0.48 + 4, y + 45, treeR * 0.92, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.fillStyle = "#3a8f50";
+        ctx.fillStyle = "#2e8b57";
         ctx.beginPath();
-        ctx.arc(this.width - this.bankWidth * 0.45 - sway, y + 40, Math.min(20, this.bankWidth * 0.3), 0, Math.PI * 2);
+        ctx.arc(this.width - this.bankWidth * 0.44 - sway, y + 40, treeR * 0.92, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.fillStyle = "#4caf64";
+        ctx.fillStyle = "#4ade80";
         ctx.beginPath();
-        ctx.arc(this.width - this.bankWidth * 0.38 - sway, y + 36, Math.min(12, this.bankWidth * 0.18), 0, Math.PI * 2);
+        ctx.arc(this.width - this.bankWidth * 0.36 - sway, y + 35, treeR * 0.54, 0, Math.PI * 2);
         ctx.fill();
       }
     }
