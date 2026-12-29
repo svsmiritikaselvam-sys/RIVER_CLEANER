@@ -145,6 +145,7 @@
         charges: 5,
       };
       this.audioCtx = null;
+      this.riverNoiseStarted = false;
 
       this.applySettingsToUi();
       this.bindEvents();
@@ -596,7 +597,38 @@
 
       this.hideAllOverlays();
       this.ui.hud.classList.remove("hidden");
+      this.startAmbientRiver();
       this.syncHud();
+    }
+
+    startAmbientRiver() {
+      const ctx = this.ensureAudio();
+      if (!ctx || this.riverNoiseStarted) return;
+      this.riverNoiseStarted = true;
+
+      // Gentle looping filtered noise to simulate flowing river ambience
+      const bufferSize = ctx.sampleRate * 2;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * 0.25;
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      noise.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 340;
+
+      const gain = ctx.createGain();
+      gain.gain.value = 0.04;
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start();
     }
 
     pause() {
