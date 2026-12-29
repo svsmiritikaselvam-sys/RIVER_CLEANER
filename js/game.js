@@ -92,6 +92,7 @@
       // Entities & animated river background props
       this.trash = [];
       this.particles = [];
+      this.popups = [];
       this.ripples = [];
       this.glints = [];
       this.lilyPads = [];
@@ -99,6 +100,20 @@
       this.bridges = [];
       this.butterflies = [];
       this.bankFlowers = [];
+
+      // Cleaning tool (scoop pulse) state & Web Audio context
+      this.pulse = {
+        active: false,
+        x: 0,
+        y: 0,
+        radius: 0,
+        maxRadius: 155,
+        timer: 0,
+        duration: 0.38,
+        cooldown: 0,
+        maxCooldown: 1.4,
+      };
+      this.audioCtx = null;
 
       this.applySettingsToUi();
       this.bindEvents();
@@ -197,6 +212,12 @@
             this.pause();
           } else if (this.state === GameState.PAUSED) {
             this.resume();
+          }
+          return;
+        }
+        if (key === "e" || key === "f") {
+          if (this.state === GameState.PLAYING) {
+            this.triggerCleanPulse();
           }
           return;
         }
@@ -443,6 +464,9 @@
       this.spawnTimer = 0.6;
       this.trash = [];
       this.particles = [];
+      this.popups = [];
+      this.pulse.active = false;
+      this.pulse.cooldown = 0;
       this.pointerActive = false;
       this.player.x = this.width / 2;
       this.player.y = this.height - Math.max(92, this.height * 0.14);
@@ -593,9 +617,128 @@
 
       this.elapsed += dt;
       this.updatePlayer(dt);
+      this.updateCleanPulse(dt);
       this.updateSpawner(dt, diff);
       this.updateTrash(dt, currentSpeed, diff);
       this.updateParticles(dt);
+      this.updatePopups(dt);
+    }
+
+    ensureAudio() {
+      if (!this.settings.sound) return null;
+      if (!this.audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+      return this.audioCtx;
+    }
+
+    playSound(type) {
+      const ctx = this.ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      if (type === "collect") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } else if (type === "pulse") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(620, now + 0.22);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      } else if (type === "miss") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.18);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      }
+    }
+
+    triggerCleanPulse() {
+      if (this.pulse.cooldown > 0 || this.pulse.active) return;
+      const net = this.getScoopNetWorldPos();
+      this.pulse.active = true;
+      this.pulse.x = net.x;
+      this.pulse.y = net.y;
+      this.pulse.radius = 12;
+      this.pulse.timer = 0;
+      this.pulse.cooldown = this.pulse.maxCooldown;
+      this.player.scoopTimer = 0.28;
+      this.playSound("pulse");
+
+      // Bonus reward when sweeping nearby trash with the cleaning tool
+      let swept = 0;
+      for (let i = this.trash.length - 1; i >= 0; i -= 1) {
+        const item = this.trash[i];
+        const dist = Math.hypot(item.x - net.x, item.y - net.y);
+        if (dist <= this.pulse.maxRadius) {
+          swept += 1;
+          const bonusPts = item.points + (swept > 1 ? 5 : 0);
+          this.score += bonusPts;
+          this.coinsThisRun += item.coins;
+          this.collectedThisRun += 1;
+          if (this.wasteRun[item.kind] !== undefined) {
+            this.wasteRun[item.kind] += 1;
+          }
+          if (this.settings.particles) {
+            this.spawnCollectBurst(item.x, item.y, item.accent);
+          }
+          this.spawnPopup(item.x, item.y - 8, `+${bonusPts}${swept > 1 ? "!" : ""}`, "#fde047");
+          this.trash.splice(i, 1);
+        }
+      }
+      if (swept > 0) {
+        this.playSound("collect");
+        this.syncHud();
+      }
+    }
+
+    updateCleanPulse(dt) {
+      if (this.pulse.cooldown > 0) {
+        this.pulse.cooldown = Math.max(0, this.pulse.cooldown - dt);
+      }
+      if (this.pulse.active) {
+        this.pulse.timer += dt;
+        const progress = this.pulse.timer / this.pulse.duration;
+        this.pulse.radius = 12 + (this.pulse.maxRadius - 12) * Math.min(1, progress);
+        if (this.pulse.timer >= this.pulse.duration) {
+          this.pulse.active = false;
+        }
+      }
+    }
+
+    spawnPopup(x, y, text, color = "#e0f2fe") {
+      this.popups.push({ x, y, text, color, life: 0.75, maxLife: 0.75 });
+    }
+
+    updatePopups(dt) {
+      for (let i = this.popups.length - 1; i >= 0; i -= 1) {
+        const pop = this.popups[i];
+        pop.y -= 42 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) {
+          this.popups.splice(i, 1);
+        }
+      }
     }
 
     updateBackgroundProps(dt, baseSpeed) {
@@ -801,6 +944,8 @@
           if (this.settings.particles) {
             this.spawnCollectBurst(item.x, item.y, item.accent);
           }
+          this.spawnPopup(item.x, item.y - 8, `+${item.points}`, "#ffffff");
+          this.playSound("collect");
           this.trash.splice(i, 1);
           this.syncHud();
           continue;
@@ -808,6 +953,7 @@
 
         if (item.y - item.radius > this.height) {
           this.missedThisRun += 1;
+          this.playSound("miss");
           this.health = Math.max(0, this.health - item.damage * diff.damageScale);
           this.trash.splice(i, 1);
           this.syncHud();
@@ -858,9 +1004,11 @@
       this.drawBanks(ctx);
 
       if (this.state === GameState.PLAYING || this.state === GameState.PAUSED || this.state === GameState.GAME_OVER) {
+        this.drawCleanPulse(ctx);
         this.drawTrash(ctx);
         this.drawPlayer(ctx);
         this.drawParticles(ctx);
+        this.drawPopups(ctx);
       } else {
         // Gentle drifting boat silhouette on the menu screen
         this.drawMenuBoat(ctx);
@@ -1364,6 +1512,36 @@
       ctx.fill();
 
       ctx.restore();
+      ctx.restore();
+    }
+
+    drawCleanPulse(ctx) {
+      if (!this.pulse.active) return;
+      const alpha = Math.max(0, 1 - this.pulse.timer / this.pulse.duration);
+      ctx.save();
+      ctx.strokeStyle = `rgba(125, 211, 252, ${alpha * 0.9})`;
+      ctx.fillStyle = `rgba(34, 211, 238, ${alpha * 0.14})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(this.pulse.x, this.pulse.y, this.pulse.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawPopups(ctx) {
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = "bold 16px 'Segoe UI', system-ui, sans-serif";
+      for (const pop of this.popups) {
+        const alpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#04212e";
+        ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
 
