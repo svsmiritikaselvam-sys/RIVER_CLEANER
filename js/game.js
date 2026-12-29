@@ -306,8 +306,10 @@
       this.ui.resumeBtn.addEventListener("click", () => this.resume());
       this.ui.restartFromPauseBtn.addEventListener("click", () => this.startGame());
       this.ui.menuFromPauseBtn.addEventListener("click", () => this.returnToMenu());
-      this.ui.restartBtn.addEventListener("click", () => this.startGame());
+      this.ui.restartBtn.addEventListener("click", () => this.startGame(false));
       this.ui.menuFromGameoverBtn.addEventListener("click", () => this.returnToMenu());
+      this.ui.nextLevelBtn.addEventListener("click", () => this.startGame(false));
+      this.ui.menuFromCompleteBtn.addEventListener("click", () => this.returnToMenu());
     }
 
     hideAllOverlays() {
@@ -318,6 +320,7 @@
       this.ui.exitOverlay.classList.add("hidden");
       this.ui.pauseOverlay.classList.add("hidden");
       this.ui.gameoverOverlay.classList.add("hidden");
+      this.ui.completeOverlay.classList.add("hidden");
     }
 
     openModal(modalEl) {
@@ -553,6 +556,53 @@
       this.state = GameState.PLAYING;
       this.lastTimestamp = performance.now();
       this.ui.pauseOverlay.classList.add("hidden");
+    }
+
+    completeLevel() {
+      this.state = GameState.GAME_OVER;
+      const animalSafe = this.disturbedThisRun === 0;
+      const healthGood = this.health >= 70;
+      const stars = 1 + (animalSafe ? 1 : 0) + (healthGood ? 1 : 0);
+      const bonusCoins = 10 + stars * 10;
+      const bonusScore = 50 + (animalSafe ? 50 : 0);
+
+      this.score += bonusScore;
+      this.coinsThisRun += bonusCoins;
+
+      this.stats.gamesPlayed += 1;
+      this.stats.totalScore += this.score;
+      this.stats.coins += this.coinsThisRun;
+      this.stats.trashCollected += this.collectedThisRun;
+      this.stats.totalMissed += this.missedThisRun;
+      this.stats.totalDisturbed = (this.stats.totalDisturbed || 0) + this.disturbedThisRun;
+      this.stats.waste.bottle += this.wasteRun.bottle;
+      this.stats.waste.can += this.wasteRun.can;
+      this.stats.waste.bag += this.wasteRun.bag;
+      this.stats.lastScore = this.score;
+      if (this.score > this.stats.bestScore) {
+        this.stats.bestScore = this.score;
+      }
+      this.saveStats();
+
+      const seen = this.collectedThisRun + this.missedThisRun;
+      const baseSafety = seen > 0 ? Math.round((this.collectedThisRun / seen) * 100) : 100;
+      const safetyPct = Math.max(0, Math.min(100, baseSafety - this.disturbedThisRun * 5));
+
+      this.ui.completeStars.textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+      this.ui.completeTitle.textContent = this.isTutorial ? "Tutorial Complete!" : "Level Complete!";
+      this.ui.completeSubtitle.textContent = animalSafe
+        ? "Perfect animal safety! No wildlife disturbed."
+        : "Target reached! Try avoiding wildlife for 3 stars.";
+      this.ui.completeScore.textContent = String(this.score);
+      this.ui.completeCoins.textContent = `+${bonusCoins}`;
+      this.ui.completeWaste.textContent = `${this.collectedThisRun}/${this.missionGoal}`;
+      this.ui.completeSafety.textContent = `${safetyPct}%`;
+
+      this.playSound("collect");
+      this.hideAllOverlays();
+      this.ui.completeOverlay.classList.remove("hidden");
+      this.syncHud();
+      this.syncDashboard();
     }
 
     endGame() {
@@ -804,6 +854,9 @@
       if (swept > 0) {
         this.playSound("collect");
         this.syncHud();
+        if (this.collectedThisRun >= this.missionGoal) {
+          this.completeLevel();
+        }
       }
     }
 
@@ -1149,6 +1202,10 @@
           this.playSound("collect");
           this.trash.splice(i, 1);
           this.syncHud();
+          if (this.collectedThisRun >= this.missionGoal) {
+            this.completeLevel();
+            return;
+          }
           continue;
         }
 
@@ -1897,6 +1954,16 @@
     exitOverlay: document.getElementById("exit-overlay"),
     pauseOverlay: document.getElementById("pause-overlay"),
     gameoverOverlay: document.getElementById("gameover-overlay"),
+    completeOverlay: document.getElementById("complete-overlay"),
+    completeStars: document.getElementById("complete-stars"),
+    completeTitle: document.getElementById("complete-title"),
+    completeSubtitle: document.getElementById("complete-subtitle"),
+    completeScore: document.getElementById("complete-score"),
+    completeCoins: document.getElementById("complete-coins"),
+    completeWaste: document.getElementById("complete-waste"),
+    completeSafety: document.getElementById("complete-safety"),
+    nextLevelBtn: document.getElementById("next-level-btn"),
+    menuFromCompleteBtn: document.getElementById("menu-from-complete-btn"),
     finalScore: document.getElementById("final-score"),
     finalBest: document.getElementById("final-best"),
     dashAvatar: document.getElementById("dash-avatar"),

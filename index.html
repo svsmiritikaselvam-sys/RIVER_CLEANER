@@ -227,6 +227,37 @@
       </div>
     </section>
 
+    <!-- Level Complete Overlay -->
+    <section id="complete-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="complete-title">
+      <div class="panel">
+        <div id="complete-stars" class="stars-row" aria-label="Star rating">⭐⭐⭐</div>
+        <h2 id="complete-title">Level Complete!</h2>
+        <p id="complete-subtitle" class="subtitle">River cleaned and aquatic life protected.</p>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="hud-label">Score</span>
+            <span id="complete-score" class="stat-big">0</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Bonus Coins</span>
+            <span id="complete-coins" class="stat-big stat-coin">+0</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Waste Target</span>
+            <span id="complete-waste" class="stat-big">0/0</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Animal Safety</span>
+            <span id="complete-safety" class="stat-big stat-good">100%</span>
+          </div>
+        </div>
+        <div class="button-row">
+          <button id="next-level-btn" class="btn btn-primary" type="button">Play Again</button>
+          <button id="menu-from-complete-btn" class="btn btn-secondary" type="button">Menu</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Game Over Overlay -->
     <section id="gameover-overlay" class="overlay hidden">
       <div class="panel">
