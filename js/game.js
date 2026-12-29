@@ -104,6 +104,7 @@
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
       this.disturbedThisRun = 0;
+      this.penaltiesThisRun = 0;
       this.safeStreak = 0;
       this.wasteRun = { bottle: 0, can: 0, bag: 0 };
       this.elapsed = 0;
@@ -562,6 +563,7 @@
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
       this.disturbedThisRun = 0;
+      this.penaltiesThisRun = 0;
       this.safeStreak = 0;
       this.wasteRun = { bottle: 0, can: 0, bag: 0 };
       this.elapsed = 0;
@@ -603,20 +605,29 @@
       this.ui.pauseOverlay.classList.add("hidden");
     }
 
+    getModeMultiplier() {
+      if (this.gameMode === "heavy") return 2;
+      if (this.gameMode === "polluted") return 1.5;
+      if (this.isTutorial) return 1;
+      return 1.2;
+    }
+
     completeLevel() {
       this.state = GameState.GAME_OVER;
       const mission = this.activeMission || MISSIONS[0];
+      const mult = this.getModeMultiplier();
       const animalSafe = this.disturbedThisRun <= (this.isTutorial ? 0 : mission.maxDisturb);
       const healthGood = this.health >= 70;
       const stars = 1 + (animalSafe ? 1 : 0) + (healthGood ? 1 : 0);
-      const bonusCoins = 10 + stars * 10 + (animalSafe ? mission.bonusCoins : 0);
-      const bonusScore = 50 + (animalSafe ? mission.bonusScore : 0);
+      const timeBonus = Math.ceil(this.timeLeft) * 2;
+      const bonusCoins = Math.round((10 + stars * 10 + (animalSafe ? mission.bonusCoins : 0)) * mult);
+      const bonusScore = Math.round((50 + timeBonus + (animalSafe ? mission.bonusScore : 0)) * mult);
 
       if (!this.isTutorial && this.gameMode === "normal") {
         this.missionIndex = (this.missionIndex + 1) % MISSIONS.length;
       }
 
-      this.score += bonusScore;
+      this.score = Math.max(0, this.score + bonusScore - this.penaltiesThisRun);
       this.coinsThisRun += bonusCoins;
 
       this.stats.gamesPlayed += 1;
@@ -1050,9 +1061,10 @@
           // Detect close/harmful collision with wildlife
           const hitDist = this.player.width * 0.45 + a.size * 0.75;
           a.hitCooldown = Math.max(0, (a.hitCooldown || 0) - dt);
-          if (dist < hitDist && a.hitCooldown <= 0) {
+          if (hitDist > 0 && dist < hitDist && a.hitCooldown <= 0) {
             a.hitCooldown = 1.6;
             this.disturbedThisRun += 1;
+            this.penaltiesThisRun += 10;
             this.safeStreak = 0;
             this.health = Math.max(0, this.health - 4);
             this.spawnPopup(a.x, a.y - 14, "-Safety!", "#f87171");
