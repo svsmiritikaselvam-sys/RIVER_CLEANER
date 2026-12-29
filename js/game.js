@@ -83,6 +83,7 @@
       this.timeLeft = 60;
       this.missionGoal = 15;
       this.isTutorial = false;
+      this.gameMode = "normal";
       this.tutorialLane = 0;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
@@ -268,8 +269,9 @@
       this.canvas.addEventListener("pointercancel", endPointer);
 
       // Main menu buttons
-      this.ui.startBtn.addEventListener("click", () => this.startGame(false));
-      this.ui.tutorialBtn.addEventListener("click", () => this.startGame(true));
+      this.ui.startBtn.addEventListener("click", () => this.startGame("normal"));
+      this.ui.tutorialBtn.addEventListener("click", () => this.startGame("tutorial"));
+      this.ui.pollutedBtn.addEventListener("click", () => this.startGame("polluted"));
       this.ui.dashboardBtn.addEventListener("click", () => {
         this.syncDashboard();
         this.openModal(this.ui.dashboardOverlay);
@@ -511,20 +513,23 @@
       }
     }
 
-    startGame(isTutorial = false) {
+    startGame(mode = "normal") {
       this.state = GameState.PLAYING;
-      this.isTutorial = Boolean(isTutorial);
+      this.gameMode = typeof mode === "string" ? mode : mode ? "tutorial" : "normal";
+      this.isTutorial = this.gameMode === "tutorial";
       this.tutorialLane = 0;
       this.score = 0;
       this.health = 100;
-      this.timeLeft = this.isTutorial ? 90 : 60;
+      this.timeLeft = this.isTutorial ? 90 : this.gameMode === "polluted" ? 45 : 60;
       this.missionGoal = this.isTutorial
         ? 8
-        : this.settings.difficulty === "hard"
-          ? 20
-          : this.settings.difficulty === "easy"
-            ? 12
-            : 15;
+        : this.gameMode === "polluted"
+          ? 22
+          : this.settings.difficulty === "hard"
+            ? 20
+            : this.settings.difficulty === "easy"
+              ? 12
+              : 15;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
@@ -741,7 +746,9 @@
       const baseFlow = this.state === GameState.PLAYING
         ? this.isTutorial
           ? 78
-          : diff.baseSpeed + Math.min(140, this.elapsed * 3.5)
+          : this.gameMode === "polluted"
+            ? 145 + Math.min(120, this.elapsed * 4)
+            : diff.baseSpeed + Math.min(140, this.elapsed * 3.5)
         : 78;
       const currentSpeed = this.state === GameState.PAUSED ? 0 : baseFlow;
 
@@ -1088,6 +1095,11 @@
         if (this.isTutorial) {
           this.spawnTutorialTrash();
           this.spawnTimer = 1.9;
+        } else if (this.gameMode === "polluted") {
+          this.spawnTrash();
+          if (Math.random() < 0.35) this.spawnTrash();
+          const interval = Math.max(0.42, 0.92 - this.elapsed * 0.012);
+          this.spawnTimer = interval + Math.random() * 0.2;
         } else {
           this.spawnTrash();
           const interval = Math.max(diff.spawnMin, diff.spawnBase - this.elapsed * 0.015);
@@ -1313,6 +1325,10 @@
         grad.addColorStop(0, "#0891b2");
         grad.addColorStop(0.5, "#22d3ee");
         grad.addColorStop(1, "#0891b2");
+      } else if (this.gameMode === "polluted") {
+        grad.addColorStop(0, "#2f4f3e");
+        grad.addColorStop(0.5, "#4d6b53");
+        grad.addColorStop(1, "#2f4f3e");
       } else {
         grad.addColorStop(0, "#0b4f6c");
         grad.addColorStop(0.28, "#0e7fa3");
@@ -1986,6 +2002,7 @@
     particlesToggle: document.getElementById("particles-toggle"),
     startBtn: document.getElementById("start-btn"),
     tutorialBtn: document.getElementById("tutorial-btn"),
+    pollutedBtn: document.getElementById("polluted-btn"),
     dashboardBtn: document.getElementById("dashboard-btn"),
     instructionsBtn: document.getElementById("instructions-btn"),
     settingsBtn: document.getElementById("settings-btn"),
