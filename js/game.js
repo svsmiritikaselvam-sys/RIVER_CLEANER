@@ -26,6 +26,12 @@
     { level: 6, name: "Ocean Gate", requiredScore: 1000 },
   ];
 
+  const MISSIONS = [
+    { id: "clean-sweep", title: "Clean Sweep", goal: 12, time: 60, maxDisturb: 1, bonusScore: 60, bonusCoins: 20 },
+    { id: "wildlife-guard", title: "Wildlife Guardian", goal: 15, time: 65, maxDisturb: 0, bonusScore: 100, bonusCoins: 35 },
+    { id: "rapid-rescue", title: "Rapid Rescue", goal: 18, time: 50, maxDisturb: 1, bonusScore: 120, bonusCoins: 40 },
+  ];
+
   const TRASH_TYPES = [
     { kind: "bottle", color: "#38bdf8", accent: "#e0f2fe", radius: 15, points: 10, coins: 2, damage: 10 },
     { kind: "can", color: "#fb7185", accent: "#ffe4e6", radius: 13, points: 15, coins: 3, damage: 12 },
@@ -84,6 +90,8 @@
       this.missionGoal = 15;
       this.isTutorial = false;
       this.gameMode = "normal";
+      this.missionIndex = 0;
+      this.activeMission = MISSIONS[0];
       this.tutorialLane = 0;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
@@ -520,19 +528,20 @@
       this.state = GameState.PLAYING;
       this.gameMode = typeof mode === "string" ? mode : mode ? "tutorial" : "normal";
       this.isTutorial = this.gameMode === "tutorial";
+      this.activeMission = MISSIONS[this.missionIndex % MISSIONS.length];
       this.tutorialLane = 0;
       this.score = 0;
       this.health = 100;
-      this.timeLeft = this.isTutorial ? 90 : this.gameMode === "polluted" ? 45 : 60;
+      this.timeLeft = this.isTutorial
+        ? 90
+        : this.gameMode === "polluted"
+          ? 45
+          : this.activeMission.time;
       this.missionGoal = this.isTutorial
         ? 8
         : this.gameMode === "polluted"
           ? 22
-          : this.settings.difficulty === "hard"
-            ? 20
-            : this.settings.difficulty === "easy"
-              ? 12
-              : 15;
+          : this.activeMission.goal;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
@@ -576,11 +585,16 @@
 
     completeLevel() {
       this.state = GameState.GAME_OVER;
-      const animalSafe = this.disturbedThisRun === 0;
+      const mission = this.activeMission || MISSIONS[0];
+      const animalSafe = this.disturbedThisRun <= (this.isTutorial ? 0 : mission.maxDisturb);
       const healthGood = this.health >= 70;
       const stars = 1 + (animalSafe ? 1 : 0) + (healthGood ? 1 : 0);
-      const bonusCoins = 10 + stars * 10;
-      const bonusScore = 50 + (animalSafe ? 50 : 0);
+      const bonusCoins = 10 + stars * 10 + (animalSafe ? mission.bonusCoins : 0);
+      const bonusScore = 50 + (animalSafe ? mission.bonusScore : 0);
+
+      if (!this.isTutorial && this.gameMode === "normal") {
+        this.missionIndex = (this.missionIndex + 1) % MISSIONS.length;
+      }
 
       this.score += bonusScore;
       this.coinsThisRun += bonusCoins;
@@ -605,10 +619,14 @@
       const safetyPct = Math.max(0, Math.min(100, baseSafety - this.disturbedThisRun * 5));
 
       this.ui.completeStars.textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
-      this.ui.completeTitle.textContent = this.isTutorial ? "Tutorial Complete!" : "Level Complete!";
+      this.ui.completeTitle.textContent = this.isTutorial
+        ? "Tutorial Complete!"
+        : this.gameMode === "polluted"
+          ? "Polluted River Cleared!"
+          : `${mission.title} Complete!`;
       this.ui.completeSubtitle.textContent = animalSafe
-        ? "Perfect animal safety! No wildlife disturbed."
-        : "Target reached! Try avoiding wildlife for 3 stars.";
+        ? `Animal protection passed! +${mission.bonusScore} bonus pts & +${mission.bonusCoins} bonus coins.`
+        : `Target reached! Keep disturbances ≤${mission.maxDisturb} for the protection bonus.`;
       this.ui.completeScore.textContent = String(this.score);
       this.ui.completeCoins.textContent = `+${bonusCoins}`;
       this.ui.completeWaste.textContent = `${this.collectedThisRun}/${this.missionGoal}`;
