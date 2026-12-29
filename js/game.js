@@ -32,6 +32,13 @@
     { id: "rapid-rescue", title: "Rapid Rescue", goal: 18, time: 50, maxDisturb: 1, bonusScore: 120, bonusCoins: 40 },
   ];
 
+  const POWERUP_TYPES = [
+    { kind: "clean", color: "#22d3ee", label: "CLEAN+", symbol: "✦", duration: 6 },
+    { kind: "speed", color: "#facc15", label: "SPEED+", symbol: "⚡", duration: 6 },
+    { kind: "shield", color: "#34d399", label: "SHIELD", symbol: "⬟", duration: 7 },
+    { kind: "coins", color: "#fbbf24", label: "+15 COINS", symbol: "●", duration: 0 },
+  ];
+
   const TRASH_TYPES = [
     { kind: "bottle", color: "#38bdf8", accent: "#e0f2fe", radius: 15, points: 10, coins: 2, damage: 10 },
     { kind: "can", color: "#fb7185", accent: "#ffe4e6", radius: 13, points: 15, coins: 3, damage: 12 },
@@ -119,6 +126,9 @@
       this.logs = [];
       this.pollutionZones = [];
       this.currentZones = [];
+      this.powerups = [];
+      this.powerupTimer = 7;
+      this.boosts = { clean: 0, speed: 0, shield: 0 };
 
       // Cleaning tool (scoop pulse) state & Web Audio context
       this.pulse = {
@@ -562,6 +572,9 @@
       this.logs = [];
       this.pollutionZones = [];
       this.currentZones = [];
+      this.powerups = [];
+      this.powerupTimer = 7;
+      this.boosts = { clean: 0, speed: 0, shield: 0 };
       this.hazardCooldown = 0;
       this.pulse.active = false;
       this.pulse.cooldown = 0;
@@ -811,6 +824,7 @@
       this.updatePlayer(dt);
       this.updateCleanPulse(dt);
       this.updateSpawner(dt, diff);
+      this.updatePowerups(dt, currentSpeed);
       this.updateHazards(dt, currentSpeed);
       this.updateTrash(dt, currentSpeed, diff);
       this.updateParticles(dt);
@@ -1119,10 +1133,11 @@
         if (Math.abs(this.player.vy) < 2) this.player.vy = 0;
       }
 
-      // Clamp total velocity to maxSpeed
+      // Clamp total velocity to maxSpeed (boosted when speed power-up is active)
+      const effectiveMaxSpeed = this.player.maxSpeed * (this.boosts.speed > 0 ? 1.45 : 1);
       const speed = Math.hypot(this.player.vx, this.player.vy);
-      if (speed > this.player.maxSpeed) {
-        const scale = this.player.maxSpeed / speed;
+      if (speed > effectiveMaxSpeed) {
+        const scale = effectiveMaxSpeed / speed;
         this.player.vx *= scale;
         this.player.vy *= scale;
       }
@@ -1225,6 +1240,10 @@
         const hitY = Math.abs(this.player.y - log.y) < log.height * 0.65 + this.player.height * 0.32;
         if (hitX && hitY && this.hazardCooldown <= 0) {
           this.hazardCooldown = 1.1;
+          if (this.boosts.shield > 0) {
+            this.spawnPopup(this.player.x, this.player.y - 26, "Blocked!", "#6ee7b7");
+            continue;
+          }
           this.health = Math.max(0, this.health - 8);
           this.safeStreak = 0;
           this.spawnPopup(this.player.x, this.player.y - 26, "Log Hit! -8", "#fca5a5");
@@ -1329,6 +1348,79 @@
         ctx.beginPath();
         ctx.ellipse(-log.width / 2 + 4, 0, 5, log.height * 0.44, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    updatePowerups(dt, currentSpeed) {
+      this.boosts.clean = Math.max(0, this.boosts.clean - dt);
+      this.boosts.speed = Math.max(0, this.boosts.speed - dt);
+      this.boosts.shield = Math.max(0, this.boosts.shield - dt);
+
+      this.powerupTimer -= dt;
+      if (this.powerupTimer <= 0) {
+        const template = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+        const riverSpan = Math.max(60, this.width - this.bankWidth * 2);
+        this.powerups.push({
+          ...template,
+          x: this.bankWidth + 32 + Math.random() * Math.max(20, riverSpan - 64),
+          y: -24,
+          radius: 17,
+          phase: 0,
+        });
+        this.powerupTimer = 8 + Math.random() * 5;
+      }
+
+      for (let i = this.powerups.length - 1; i >= 0; i -= 1) {
+        const p = this.powerups[i];
+        p.phase += dt * 4;
+        p.y += currentSpeed * 0.72 * dt;
+        const dist = Math.hypot(p.x - this.player.x, p.y - this.player.y);
+        if (dist <= this.player.width * 0.6 + p.radius) {
+          if (p.kind === "clean") {
+            this.boosts.clean = p.duration;
+            this.pulse.charges += 2;
+          } else if (p.kind === "speed") {
+            this.boosts.speed = p.duration;
+          } else if (p.kind === "shield") {
+            this.boosts.shield = p.duration;
+          } else if (p.kind === "coins") {
+            this.coinsThisRun += 15;
+            this.score += 30;
+          }
+          if (this.settings.particles) {
+            this.spawnCollectBurst(p.x, p.y, p.color);
+          }
+          this.spawnPopup(p.x, p.y - 12, p.label, p.color);
+          this.playSound("pulse");
+          this.powerups.splice(i, 1);
+          this.syncHud();
+          continue;
+        }
+        if (p.y > this.height + 30) {
+          this.powerups.splice(i, 1);
+        }
+      }
+    }
+
+    drawPowerups(ctx) {
+      for (const p of this.powerups) {
+        const pulse = 1 + Math.sin(p.phase) * 0.1;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(pulse, pulse);
+        ctx.fillStyle = p.color;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#04212e";
+        ctx.font = "bold 16px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(p.symbol, 0, 1);
         ctx.restore();
       }
     }
@@ -1526,9 +1618,19 @@
 
       if (this.state === GameState.PLAYING || this.state === GameState.PAUSED || this.state === GameState.GAME_OVER) {
         this.drawHazards(ctx);
+        this.drawPowerups(ctx);
         this.drawCleanPulse(ctx);
         this.drawTrash(ctx);
         this.drawPlayer(ctx);
+        if (this.boosts.shield > 0 && this.state === GameState.PLAYING) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(52, 211, 153, 0.85)";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(this.player.x, this.player.y, this.player.width * 0.85, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         this.drawParticles(ctx);
         this.drawPopups(ctx);
         if (this.isTutorial && this.state === GameState.PLAYING) {
