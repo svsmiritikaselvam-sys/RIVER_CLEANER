@@ -162,6 +162,8 @@
         totalScore: 0,
         coins: 0,
         gamesPlayed: 0,
+        completedMissions: 0,
+        completedModes: [],
         trashCollected: 0,
         totalMissed: 0,
         totalDisturbed: 0,
@@ -179,6 +181,8 @@
           totalScore: Number(parsed.totalScore) || 0,
           coins: Number(parsed.coins) || 0,
           gamesPlayed: Number(parsed.gamesPlayed) || 0,
+          completedMissions: Number(parsed.completedMissions) || 0,
+          completedModes: Array.isArray(parsed.completedModes) ? parsed.completedModes : [],
           trashCollected: Number(parsed.trashCollected) || 0,
           totalMissed: Number(parsed.totalMissed) || 0,
           totalDisturbed: Number(parsed.totalDisturbed) || 0,
@@ -643,6 +647,13 @@
       this.coinsThisRun += bonusCoins;
 
       this.stats.gamesPlayed += 1;
+      this.stats.completedMissions = (this.stats.completedMissions || 0) + 1;
+      if (!Array.isArray(this.stats.completedModes)) {
+        this.stats.completedModes = [];
+      }
+      if (!this.stats.completedModes.includes(this.gameMode)) {
+        this.stats.completedModes.push(this.gameMode);
+      }
       this.stats.totalScore += this.score;
       this.stats.coins += this.coinsThisRun;
       this.stats.trashCollected += this.collectedThisRun;
@@ -693,6 +704,13 @@
     endGame() {
       this.state = GameState.GAME_OVER;
       this.stats.gamesPlayed += 1;
+      this.stats.completedMissions = (this.stats.completedMissions || 0) + 1;
+      if (!Array.isArray(this.stats.completedModes)) {
+        this.stats.completedModes = [];
+      }
+      if (!this.stats.completedModes.includes(this.gameMode)) {
+        this.stats.completedModes.push(this.gameMode);
+      }
       this.stats.totalScore += this.score;
       this.stats.coins += this.coinsThisRun;
       this.stats.trashCollected += this.collectedThisRun;
@@ -759,7 +777,7 @@
       this.ui.dashRank.textContent = this.getRank(currentLevel.level);
       this.ui.dashProgressLabel.textContent = progressLabel;
       this.ui.dashProgressFill.style.width = `${progressPct}%`;
-      this.ui.dashGamesInline.textContent = `${this.stats.gamesPlayed} ${this.stats.gamesPlayed === 1 ? "run" : "runs"}`;
+      this.ui.dashGamesInline.textContent = `${this.stats.gamesPlayed} ${this.stats.gamesPlayed === 1 ? "run" : "runs"} • ${this.stats.completedMissions || 0} cleared`;
 
       this.ui.dashTotalScore.textContent = String(liveTotalScore);
       this.ui.dashBest.textContent = String(Math.max(this.stats.bestScore, this.score));
