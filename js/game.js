@@ -330,11 +330,12 @@
         if (this.state === GameState.PLAYING) this.pause();
       });
       this.ui.resumeBtn.addEventListener("click", () => this.resume());
-      this.ui.restartFromPauseBtn.addEventListener("click", () => this.startGame());
+      this.ui.restartFromPauseBtn.addEventListener("click", () => this.startGame(this.gameMode));
       this.ui.menuFromPauseBtn.addEventListener("click", () => this.returnToMenu());
-      this.ui.restartBtn.addEventListener("click", () => this.startGame(false));
+      this.ui.restartBtn.addEventListener("click", () => this.startGame(this.gameMode));
       this.ui.menuFromGameoverBtn.addEventListener("click", () => this.returnToMenu());
-      this.ui.nextLevelBtn.addEventListener("click", () => this.startGame(false));
+      this.ui.nextLevelBtn.addEventListener("click", () => this.startNextLevel());
+      this.ui.restartFromCompleteBtn.addEventListener("click", () => this.startGame(this.gameMode));
       this.ui.menuFromCompleteBtn.addEventListener("click", () => this.returnToMenu());
     }
 
@@ -605,6 +606,17 @@
       this.ui.pauseOverlay.classList.add("hidden");
     }
 
+    getNextMode() {
+      if (this.gameMode === "tutorial") return "normal";
+      if (this.gameMode === "normal") return "polluted";
+      if (this.gameMode === "polluted") return "heavy";
+      return "normal";
+    }
+
+    startNextLevel() {
+      this.startGame(this.getNextMode());
+    }
+
     getModeMultiplier() {
       if (this.gameMode === "heavy") return 2;
       if (this.gameMode === "polluted") return 1.5;
@@ -664,6 +676,12 @@
       this.ui.completeCoins.textContent = `+${bonusCoins}`;
       this.ui.completeWaste.textContent = `${this.collectedThisRun}/${this.missionGoal}`;
       this.ui.completeSafety.textContent = `${safetyPct}%`;
+      const nextModeLabels = {
+        normal: "Next: Standard River",
+        polluted: "Next: Polluted River",
+        heavy: "Next: Heavily Polluted",
+      };
+      this.ui.nextLevelBtn.textContent = nextModeLabels[this.getNextMode()] || "Next Level";
 
       this.playSound("collect");
       this.hideAllOverlays();
@@ -2348,6 +2366,7 @@
     completeWaste: document.getElementById("complete-waste"),
     completeSafety: document.getElementById("complete-safety"),
     nextLevelBtn: document.getElementById("next-level-btn"),
+    restartFromCompleteBtn: document.getElementById("restart-from-complete-btn"),
     menuFromCompleteBtn: document.getElementById("menu-from-complete-btn"),
     finalScore: document.getElementById("final-score"),
     finalBest: document.getElementById("final-best"),
