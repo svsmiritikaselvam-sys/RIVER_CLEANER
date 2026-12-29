@@ -33,28 +33,150 @@
       </div>
     </header>
 
-    <section id="start-overlay" class="overlay">
-      <div class="panel">
-        <h1>River Cleaner</h1>
-        <p class="subtitle">Steer your boat, scoop up drifting trash, and keep the river clean.</p>
-        <ul class="controls-list">
-          <li><strong>Move:</strong> Arrow keys, WASD, or drag / touch</li>
-          <li><strong>Pause:</strong> P or Space</li>
-        </ul>
-        <button id="start-btn" class="btn btn-primary" type="button">Start Cleaning</button>
+    <!-- Main Menu Overlay -->
+    <section id="start-overlay" class="overlay menu-overlay">
+      <div class="menu-card">
+        <div class="logo-wrap" aria-hidden="true">
+          <svg class="game-logo" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="60" cy="60" r="54" fill="url(#logoBg)" stroke="rgba(255,255,255,0.45)" stroke-width="3" />
+            <path d="M18 70C30 60 44 80 60 70C76 60 90 80 102 70V92C90 102 76 108 60 108C44 108 30 102 18 92V70Z" fill="#06b6d4" fill-opacity="0.75" />
+            <path d="M16 82C30 72 44 92 60 82C76 72 90 92 104 82" stroke="#e0f2fe" stroke-width="3" stroke-linecap="round" />
+            <!-- Boat icon -->
+            <path d="M60 28L76 58H44L60 28Z" fill="#f97316" />
+            <path d="M36 58H84L76 72H44L36 58Z" fill="#fff7ed" />
+            <path d="M52 50H68L66 58H54L52 50Z" fill="#0ea5e9" />
+            <!-- Leaf sparkle -->
+            <path d="M84 30C90 24 98 24 98 24C98 24 98 32 92 38C86 44 78 44 78 44C78 44 78 36 84 30Z" fill="#34d399" />
+            <defs>
+              <linearGradient id="logoBg" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0ea5e9" />
+                <stop offset="1" stop-color="#0f766e" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <h1 class="game-title">River Cleaner</h1>
+        <p class="subtitle">Keep the currents crystal clear — steer, scoop, and protect the river.</p>
+
+        <nav class="menu-buttons" aria-label="Main menu">
+          <button id="start-btn" class="btn btn-primary btn-menu-play" type="button">
+            <span>▶</span> Play
+          </button>
+          <div class="menu-grid">
+            <button id="dashboard-btn" class="btn btn-menu" type="button">
+              <span>📊</span> Dashboard
+            </button>
+            <button id="instructions-btn" class="btn btn-menu" type="button">
+              <span>📖</span> Instructions
+            </button>
+            <button id="settings-btn" class="btn btn-menu" type="button">
+              <span>⚙️</span> Settings
+            </button>
+            <button id="exit-btn" class="btn btn-menu btn-danger" type="button">
+              <span>🚪</span> Exit
+            </button>
+          </div>
+        </nav>
       </div>
     </section>
 
+    <!-- Dashboard Modal -->
+    <section id="dashboard-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dashboard-title">
+      <div class="panel">
+        <h2 id="dashboard-title">Dashboard</h2>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="hud-label">Best Score</span>
+            <span id="dash-best" class="stat-big">0</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Games Played</span>
+            <span id="dash-games" class="stat-big">0</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Trash Collected</span>
+            <span id="dash-trash" class="stat-big">0</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Last Score</span>
+            <span id="dash-last" class="stat-big">0</span>
+          </div>
+        </div>
+        <div class="button-row">
+          <button id="close-dashboard-btn" class="btn btn-primary" type="button">Back to Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Instructions Modal -->
+    <section id="instructions-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title">
+      <div class="panel">
+        <h2 id="instructions-title">Instructions</h2>
+        <ul class="controls-list">
+          <li><strong>Steer Boat:</strong> Arrow keys, <code>A</code>/<code>D</code>, or drag / touch anywhere on the river.</li>
+          <li><strong>Scoop Trash:</strong> Catch bottles (+10), cans (+15), and bags (+20) before they pass you.</li>
+          <li><strong>River Health:</strong> Missed trash reduces river health. Keep it above 0!</li>
+          <li><strong>Pause:</strong> Press <code>P</code> or <code>Space</code> during gameplay.</li>
+        </ul>
+        <div class="button-row">
+          <button id="close-instructions-btn" class="btn btn-primary" type="button">Got It</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings Modal -->
+    <section id="settings-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="panel">
+        <h2 id="settings-title">Settings</h2>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Difficulty</span>
+            <select id="difficulty-select" class="select-input">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Sound Effects</span>
+            <input id="sound-toggle" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Particle Effects</span>
+            <input id="particles-toggle" type="checkbox" checked />
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="close-settings-btn" class="btn btn-primary" type="button">Save &amp; Back</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exit Confirmation Modal -->
+    <section id="exit-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="exit-title">
+      <div class="panel">
+        <h2 id="exit-title">Thanks for Playing!</h2>
+        <p class="subtitle">Close this browser tab to exit, or jump right back into the river.</p>
+        <div class="button-row">
+          <button id="cancel-exit-btn" class="btn btn-primary" type="button">Back to Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
     <section id="pause-overlay" class="overlay hidden">
       <div class="panel">
         <h2>Paused</h2>
         <div class="button-row">
           <button id="resume-btn" class="btn btn-primary" type="button">Resume</button>
           <button id="restart-from-pause-btn" class="btn btn-secondary" type="button">Restart</button>
+          <button id="menu-from-pause-btn" class="btn btn-secondary" type="button">Menu</button>
         </div>
       </div>
     </section>
 
+    <!-- Game Over Overlay -->
     <section id="gameover-overlay" class="overlay hidden">
       <div class="panel">
         <h2>River Overwhelmed</h2>
@@ -69,7 +191,10 @@
             <span id="final-best" class="hud-value">0</span>
           </div>
         </div>
-        <button id="restart-btn" class="btn btn-primary" type="button">Play Again</button>
+        <div class="button-row">
+          <button id="restart-btn" class="btn btn-primary" type="button">Play Again</button>
+          <button id="menu-from-gameover-btn" class="btn btn-secondary" type="button">Menu</button>
+        </div>
       </div>
     </section>
   </div>
