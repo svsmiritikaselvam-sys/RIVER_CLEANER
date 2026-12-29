@@ -80,6 +80,8 @@
       // Current run metrics
       this.score = 0;
       this.health = 100;
+      this.timeLeft = 60;
+      this.missionGoal = 15;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
@@ -507,6 +509,8 @@
       this.state = GameState.PLAYING;
       this.score = 0;
       this.health = 100;
+      this.timeLeft = 60;
+      this.missionGoal = this.settings.difficulty === "hard" ? 20 : this.settings.difficulty === "easy" ? 12 : 15;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
@@ -630,7 +634,10 @@
 
     syncHud() {
       this.ui.scoreValue.textContent = String(this.score);
-      this.ui.bestValue.textContent = String(Math.max(this.stats.bestScore, this.score));
+      const secs = Math.max(0, Math.ceil(this.timeLeft));
+      this.ui.timerValue.textContent = `${secs}s`;
+      this.ui.timerValue.classList.toggle("timer-low", secs <= 10);
+      this.ui.wasteValue.textContent = `${this.collectedThisRun}/${this.missionGoal}`;
 
       const clampedHealth = Math.max(0, Math.min(100, this.health));
       this.ui.healthFill.style.width = `${clampedHealth}%`;
@@ -643,6 +650,16 @@
       } else {
         this.ui.healthFill.style.background = "linear-gradient(90deg, #ef4444, #fca5a5)";
       }
+
+      const seen = this.collectedThisRun + this.missedThisRun;
+      const baseSafety = seen > 0 ? Math.round((this.collectedThisRun / seen) * 100) : 100;
+      const envSafety = Math.max(0, Math.min(100, baseSafety - this.disturbedThisRun * 5));
+      this.ui.safetyValue.textContent = `${envSafety}%`;
+      this.ui.safetyFill.style.width = `${envSafety}%`;
+
+      const missionPct = Math.min(100, Math.round((this.collectedThisRun / this.missionGoal) * 100));
+      this.ui.missionValue.textContent = `${missionPct}%`;
+      this.ui.missionFill.style.width = `${missionPct}%`;
     }
 
     startLoop() {
@@ -672,6 +689,13 @@
       if (this.state !== GameState.PLAYING) return;
 
       this.elapsed += dt;
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (this.timeLeft <= 0) {
+        this.syncHud();
+        this.endGame();
+        return;
+      }
+      this.syncHud();
       this.updatePlayer(dt);
       this.updateCleanPulse(dt);
       this.updateSpawner(dt, diff);
@@ -1782,8 +1806,13 @@
   const ui = {
     hud: document.getElementById("hud"),
     scoreValue: document.getElementById("score-value"),
-    bestValue: document.getElementById("best-value"),
+    timerValue: document.getElementById("timer-value"),
+    wasteValue: document.getElementById("waste-value"),
     healthFill: document.getElementById("health-fill"),
+    safetyValue: document.getElementById("safety-value"),
+    safetyFill: document.getElementById("safety-fill"),
+    missionValue: document.getElementById("mission-value"),
+    missionFill: document.getElementById("mission-fill"),
     startOverlay: document.getElementById("start-overlay"),
     dashboardOverlay: document.getElementById("dashboard-overlay"),
     instructionsOverlay: document.getElementById("instructions-overlay"),

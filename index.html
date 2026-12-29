@@ -17,13 +17,29 @@
           <span id="score-value" class="hud-value">0</span>
         </div>
         <div class="hud-stat">
-          <span class="hud-label">Best</span>
-          <span id="best-value" class="hud-value">0</span>
+          <span class="hud-label">Time</span>
+          <span id="timer-value" class="hud-value">60s</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">Waste</span>
+          <span id="waste-value" class="hud-value">0/15</span>
         </div>
         <div class="hud-stat">
           <span class="hud-label">River Health</span>
           <div class="health-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
             <div id="health-fill" class="health-fill"></div>
+          </div>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">Env Safety <strong id="safety-value">100%</strong></span>
+          <div class="health-bar">
+            <div id="safety-fill" class="health-fill safety-fill"></div>
+          </div>
+        </div>
+        <div class="hud-stat hud-mission">
+          <span class="hud-label">Mission <strong id="mission-value">0%</strong></span>
+          <div class="health-bar">
+            <div id="mission-fill" class="health-fill mission-fill"></div>
           </div>
         </div>
       </div>

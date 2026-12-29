@@ -112,6 +112,23 @@ body {
   transition: width 160ms ease, background 160ms ease;
 }
 
+.safety-fill {
+  background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+}
+
+.mission-fill {
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+
+.hud-stat .hud-label strong {
+  color: #fff;
+  margin-left: 4px;
+}
+
+.timer-low {
+  color: #fca5a5;
+}
+
 /* Overlays */
 .overlay {
   position: absolute;
