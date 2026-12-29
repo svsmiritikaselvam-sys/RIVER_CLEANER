@@ -283,6 +283,7 @@
       this.ui.startBtn.addEventListener("click", () => this.startGame("normal"));
       this.ui.tutorialBtn.addEventListener("click", () => this.startGame("tutorial"));
       this.ui.pollutedBtn.addEventListener("click", () => this.startGame("polluted"));
+      this.ui.heavyBtn.addEventListener("click", () => this.startGame("heavy"));
       this.ui.dashboardBtn.addEventListener("click", () => {
         this.syncDashboard();
         this.openModal(this.ui.dashboardOverlay);
@@ -534,14 +535,18 @@
       this.health = 100;
       this.timeLeft = this.isTutorial
         ? 90
-        : this.gameMode === "polluted"
-          ? 45
-          : this.activeMission.time;
+        : this.gameMode === "heavy"
+          ? 40
+          : this.gameMode === "polluted"
+            ? 45
+            : this.activeMission.time;
       this.missionGoal = this.isTutorial
         ? 8
-        : this.gameMode === "polluted"
-          ? 22
-          : this.activeMission.goal;
+        : this.gameMode === "heavy"
+          ? 26
+          : this.gameMode === "polluted"
+            ? 22
+            : this.activeMission.goal;
       this.collectedThisRun = 0;
       this.missedThisRun = 0;
       this.coinsThisRun = 0;
@@ -621,9 +626,11 @@
       this.ui.completeStars.textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
       this.ui.completeTitle.textContent = this.isTutorial
         ? "Tutorial Complete!"
-        : this.gameMode === "polluted"
-          ? "Polluted River Cleared!"
-          : `${mission.title} Complete!`;
+        : this.gameMode === "heavy"
+          ? "Heavily Polluted River Saved!"
+          : this.gameMode === "polluted"
+            ? "Polluted River Cleared!"
+            : `${mission.title} Complete!`;
       this.ui.completeSubtitle.textContent = animalSafe
         ? `Animal protection passed! +${mission.bonusScore} bonus pts & +${mission.bonusCoins} bonus coins.`
         : `Target reached! Keep disturbances ≤${mission.maxDisturb} for the protection bonus.`;
@@ -775,9 +782,11 @@
       const baseFlow = this.state === GameState.PLAYING
         ? this.isTutorial
           ? 78
-          : this.gameMode === "polluted"
-            ? 145 + Math.min(120, this.elapsed * 4)
-            : diff.baseSpeed + Math.min(140, this.elapsed * 3.5)
+          : this.gameMode === "heavy"
+            ? 172 + Math.min(130, this.elapsed * 4.5)
+            : this.gameMode === "polluted"
+              ? 145 + Math.min(120, this.elapsed * 4)
+              : diff.baseSpeed + Math.min(140, this.elapsed * 3.5)
         : 78;
       const currentSpeed = this.state === GameState.PAUSED ? 0 : baseFlow;
 
@@ -1121,23 +1130,24 @@
 
     seedRiverHazards() {
       const riverSpan = Math.max(80, this.width - this.bankWidth * 2);
-      const isPolluted = this.gameMode === "polluted";
+      const isHeavy = this.gameMode === "heavy";
+      const isPolluted = this.gameMode === "polluted" || isHeavy;
 
       this.logs = [];
-      const logCount = isPolluted ? 4 : 2;
+      const logCount = isHeavy ? 5 : isPolluted ? 4 : 2;
       for (let i = 0; i < logCount; i += 1) {
         this.logs.push({
           x: this.bankWidth + 55 + Math.random() * Math.max(40, riverSpan - 110),
-          y: -120 - i * 260,
+          y: -120 - i * 220,
           width: 68 + Math.random() * 28,
           height: 18,
-          vx: (Math.random() > 0.5 ? 1 : -1) * (isPolluted ? 38 : 22),
+          vx: (Math.random() > 0.5 ? 1 : -1) * (isHeavy ? 52 : isPolluted ? 38 : 22),
           angle: (Math.random() - 0.5) * 0.25,
         });
       }
 
       this.pollutionZones = [];
-      const zoneCount = isPolluted ? 3 : 1;
+      const zoneCount = isHeavy ? 4 : isPolluted ? 3 : 1;
       for (let i = 0; i < zoneCount; i += 1) {
         this.pollutionZones.push({
           x: this.bankWidth + 70 + Math.random() * Math.max(40, riverSpan - 140),
@@ -1315,6 +1325,12 @@
         if (this.isTutorial) {
           this.spawnTutorialTrash();
           this.spawnTimer = 1.9;
+        } else if (this.gameMode === "heavy") {
+          this.spawnTrash();
+          this.spawnTrash();
+          if (Math.random() < 0.45) this.spawnTrash();
+          const interval = Math.max(0.38, 0.78 - this.elapsed * 0.012);
+          this.spawnTimer = interval + Math.random() * 0.16;
         } else if (this.gameMode === "polluted") {
           this.spawnTrash();
           if (Math.random() < 0.35) this.spawnTrash();
@@ -1546,6 +1562,10 @@
         grad.addColorStop(0, "#0891b2");
         grad.addColorStop(0.5, "#22d3ee");
         grad.addColorStop(1, "#0891b2");
+      } else if (this.gameMode === "heavy") {
+        grad.addColorStop(0, "#292524");
+        grad.addColorStop(0.5, "#3f4634");
+        grad.addColorStop(1, "#292524");
       } else if (this.gameMode === "polluted") {
         grad.addColorStop(0, "#2f4f3e");
         grad.addColorStop(0.5, "#4d6b53");
@@ -2224,6 +2244,7 @@
     startBtn: document.getElementById("start-btn"),
     tutorialBtn: document.getElementById("tutorial-btn"),
     pollutedBtn: document.getElementById("polluted-btn"),
+    heavyBtn: document.getElementById("heavy-btn"),
     dashboardBtn: document.getElementById("dashboard-btn"),
     instructionsBtn: document.getElementById("instructions-btn"),
     settingsBtn: document.getElementById("settings-btn"),
