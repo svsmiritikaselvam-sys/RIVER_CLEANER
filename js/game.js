@@ -100,6 +100,7 @@
       this.bridges = [];
       this.butterflies = [];
       this.bankFlowers = [];
+      this.animals = [];
 
       // Cleaning tool (scoop pulse) state & Web Audio context
       this.pulse = {
@@ -448,6 +449,52 @@
           vy: (Math.random() - 0.5) * 18,
           phase: Math.random() * Math.PI * 2,
           color: wingColors[i % wingColors.length],
+        });
+      }
+
+      // Natural aquatic wildlife: fish, turtles, and ducklings
+      this.animals = [];
+      const fishColors = ["#fb923c", "#fde047", "#38bdf8", "#f472b6"];
+      for (let i = 0; i < 8; i += 1) {
+        this.animals.push({
+          kind: "fish",
+          x: this.bankWidth + 30 + Math.random() * Math.max(40, riverSpan - 60),
+          y: Math.random() * this.height,
+          vx: (Math.random() > 0.5 ? 1 : -1) * (26 + Math.random() * 26),
+          vy: (Math.random() - 0.5) * 18,
+          baseSpeed: 28 + Math.random() * 24,
+          size: 8 + Math.random() * 5,
+          color: fishColors[i % fishColors.length],
+          phase: Math.random() * Math.PI * 2,
+          scaredTimer: 0,
+        });
+      }
+      for (let i = 0; i < 3; i += 1) {
+        this.animals.push({
+          kind: "turtle",
+          x: this.bankWidth + 40 + Math.random() * Math.max(40, riverSpan - 80),
+          y: Math.random() * this.height,
+          vx: (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 10),
+          vy: 10 + Math.random() * 12,
+          baseSpeed: 18,
+          size: 13 + Math.random() * 4,
+          color: "#15803d",
+          phase: Math.random() * Math.PI * 2,
+          scaredTimer: 0,
+        });
+      }
+      for (let i = 0; i < 2; i += 1) {
+        this.animals.push({
+          kind: "duck",
+          x: this.bankWidth + 36 + Math.random() * Math.max(40, riverSpan - 72),
+          y: Math.random() * this.height,
+          vx: (i % 2 === 0 ? 1 : -1) * 20,
+          vy: 8,
+          baseSpeed: 22,
+          size: 11,
+          color: "#facc15",
+          phase: Math.random() * Math.PI * 2,
+          scaredTimer: 0,
         });
       }
     }
@@ -800,6 +847,63 @@
         if (b.y < -20) b.y = this.height + 20;
         if (b.y > this.height + 20) b.y = -20;
       }
+
+      this.updateAnimals(dt, baseSpeed);
+    }
+
+    updateAnimals(dt, baseSpeed) {
+      const minX = this.bankWidth + 24;
+      const maxX = this.width - this.bankWidth - 24;
+
+      for (const a of this.animals) {
+        const tailRate = a.scaredTimer > 0 ? 15 : a.kind === "turtle" ? 4 : 8;
+        a.phase += dt * tailRate;
+        if (a.scaredTimer > 0) a.scaredTimer = Math.max(0, a.scaredTimer - dt);
+
+        // Interactive avoidance when the boat or cleaning pulse is nearby
+        if (this.state === GameState.PLAYING) {
+          const dx = a.x - this.player.x;
+          const dy = a.y - this.player.y;
+          const dist = Math.hypot(dx, dy);
+          const fleeRange = this.pulse.active ? 160 : 95;
+          if (dist < fleeRange && dist > 1) {
+            const push = (this.pulse.active ? 190 : 120) * (1 - dist / fleeRange);
+            a.vx += (dx / dist) * push * dt * 4;
+            a.vy += (dy / dist) * push * dt * 4;
+            a.scaredTimer = 0.6;
+          }
+        }
+
+        // Gentle swimming sway + river flow
+        a.x += a.vx * dt;
+        a.y += (a.vy + baseSpeed * 0.25 + Math.sin(a.phase * 0.4) * 6) * dt;
+
+        // Dampen back toward natural swim speed
+        const speed = Math.hypot(a.vx, a.vy);
+        const targetMax = a.scaredTimer > 0 ? a.baseSpeed * 3 : a.baseSpeed * 1.4;
+        if (speed > targetMax) {
+          const scale = targetMax / speed;
+          a.vx *= scale;
+          a.vy *= scale;
+        }
+
+        // Bounce cleanly off riverbanks
+        if (a.x < minX) {
+          a.x = minX;
+          a.vx = Math.abs(a.vx) || a.baseSpeed * 0.8;
+        } else if (a.x > maxX) {
+          a.x = maxX;
+          a.vx = -(Math.abs(a.vx) || a.baseSpeed * 0.8);
+        }
+
+        // Wrap vertically within the river
+        if (a.y > this.height + 36) {
+          a.y = -36;
+          a.x = minX + Math.random() * Math.max(20, maxX - minX);
+        } else if (a.y < -48) {
+          a.y = this.height + 28;
+        }
+      }
     }
 
     updatePlayer(dt) {
@@ -999,6 +1103,7 @@
       ctx.clearRect(0, 0, this.width, this.height);
 
       this.drawRiver(ctx);
+      this.drawAnimals(ctx);
       this.drawLilyPads(ctx);
       this.drawRocks(ctx);
       this.drawBanks(ctx);
@@ -1173,6 +1278,90 @@
           ctx.fillRect(x, y - 7, 6, 11);
           ctx.fillRect(x, y + bridgeHeight - 4, 6, 11);
         }
+        ctx.restore();
+      }
+    }
+
+    drawAnimals(ctx) {
+      for (const a of this.animals) {
+        const angle = Math.atan2(a.vy, a.vx);
+        const wag = Math.sin(a.phase);
+
+        ctx.save();
+        ctx.translate(a.x, a.y);
+        ctx.rotate(angle);
+
+        if (a.kind === "fish") {
+          ctx.globalAlpha = 0.82;
+          // Tail fin
+          ctx.fillStyle = a.color;
+          ctx.beginPath();
+          ctx.moveTo(-a.size * 0.7, 0);
+          ctx.lineTo(-a.size * 1.65, -a.size * 0.55 + wag * 3.5);
+          ctx.lineTo(-a.size * 1.65, a.size * 0.55 + wag * 3.5);
+          ctx.closePath();
+          ctx.fill();
+          // Body
+          ctx.beginPath();
+          ctx.ellipse(0, 0, a.size, a.size * 0.52, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Eye
+          ctx.fillStyle = "#0f172a";
+          ctx.beginPath();
+          ctx.arc(a.size * 0.45, -a.size * 0.14, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (a.kind === "turtle") {
+          // Animated flippers
+          const paddle = wag * 0.35;
+          ctx.fillStyle = "#4ade80";
+          ctx.save();
+          ctx.rotate(paddle);
+          ctx.beginPath();
+          ctx.ellipse(a.size * 0.35, -a.size * 0.78, 5, 3, -0.4, 0, Math.PI * 2);
+          ctx.ellipse(a.size * 0.35, a.size * 0.78, 5, 3, 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          ctx.beginPath();
+          ctx.ellipse(-a.size * 0.55, -a.size * 0.62, 4, 2.5, 0.3, 0, Math.PI * 2);
+          ctx.ellipse(-a.size * 0.55, a.size * 0.62, 4, 2.5, -0.3, 0, Math.PI * 2);
+          ctx.fill();
+          // Head
+          ctx.beginPath();
+          ctx.arc(a.size * 0.95, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          // Shell
+          ctx.fillStyle = a.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, a.size * 0.85, a.size * 0.68, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#86efac";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, a.size * 0.5, a.size * 0.36, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Swimming duckling
+          ctx.strokeStyle = "rgba(224, 248, 255, 0.45)";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(-4, 0, a.size * 1.15, Math.PI * 0.65, Math.PI * 1.35);
+          ctx.stroke();
+          ctx.fillStyle = a.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, a.size, a.size * 0.72, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(a.size * 0.55, 0, a.size * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#f97316";
+          ctx.beginPath();
+          ctx.moveTo(a.size * 0.95, -2.5);
+          ctx.lineTo(a.size * 1.4, 0);
+          ctx.lineTo(a.size * 0.95, 2.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+
         ctx.restore();
       }
     }
