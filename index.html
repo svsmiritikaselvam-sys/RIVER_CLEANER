@@ -83,28 +83,60 @@
 
     <!-- Dashboard Modal -->
     <section id="dashboard-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dashboard-title">
-      <div class="panel">
-        <h2 id="dashboard-title">Dashboard</h2>
-        <div class="stats-grid">
-          <div class="stat-card">
-            <span class="hud-label">Best Score</span>
-            <span id="dash-best" class="stat-big">0</span>
-          </div>
-          <div class="stat-card">
-            <span class="hud-label">Games Played</span>
-            <span id="dash-games" class="stat-big">0</span>
-          </div>
-          <div class="stat-card">
-            <span class="hud-label">Trash Collected</span>
-            <span id="dash-trash" class="stat-big">0</span>
-          </div>
-          <div class="stat-card">
-            <span class="hud-label">Last Score</span>
-            <span id="dash-last" class="stat-big">0</span>
+      <div class="panel dashboard-panel">
+        <div class="dashboard-header">
+          <h2 id="dashboard-title">Player Dashboard</h2>
+          <button id="close-dashboard-btn" class="btn btn-secondary btn-sm" type="button">Back to Menu</button>
+        </div>
+
+        <div class="profile-card">
+          <div class="profile-avatar" id="dash-avatar" aria-hidden="true">RC</div>
+          <div class="profile-info">
+            <div class="profile-name-row">
+              <input id="player-name-input" class="player-name-input" type="text" maxlength="18" value="River Guardian" aria-label="Player name" />
+              <span id="dash-rank" class="rank-badge">Rookie</span>
+            </div>
+            <div class="progress-meta">
+              <span id="dash-progress-label">Level 1 • 0% to Level 2</span>
+              <span id="dash-games-inline">0 runs</span>
+            </div>
+            <div class="progress-bar">
+              <div id="dash-progress-fill" class="progress-fill"></div>
+            </div>
           </div>
         </div>
-        <div class="button-row">
-          <button id="close-dashboard-btn" class="btn btn-primary" type="button">Back to Menu</button>
+
+        <div class="stats-grid dashboard-stats">
+          <div class="stat-card">
+            <span class="hud-label">Total Score</span>
+            <span id="dash-total-score" class="stat-big">0</span>
+            <span class="stat-sub">Best: <strong id="dash-best">0</strong></span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Coins</span>
+            <span id="dash-coins" class="stat-big stat-coin">0</span>
+            <span class="stat-sub">Earned in-game</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Waste Collected</span>
+            <span id="dash-trash" class="stat-big">0</span>
+            <span id="dash-waste-breakdown" class="stat-sub">0 bottles • 0 cans • 0 bags</span>
+          </div>
+          <div class="stat-card">
+            <span class="hud-label">Aquatic Safety</span>
+            <span id="dash-safety" class="stat-big stat-good">100%</span>
+            <div class="mini-bar">
+              <div id="dash-safety-fill" class="mini-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="levels-section">
+          <div class="section-row">
+            <span class="hud-label">Unlocked Levels</span>
+            <span id="dash-levels-count" class="stat-sub">1 / 6 Unlocked</span>
+          </div>
+          <div id="dash-levels-grid" class="levels-grid"></div>
         </div>
       </div>
     </section>

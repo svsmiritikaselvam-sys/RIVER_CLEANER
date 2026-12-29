@@ -17,10 +17,19 @@
     hard: { baseSpeed: 155, spawnMin: 0.34, spawnBase: 1.05, damageScale: 1.25 },
   };
 
+  const LEVELS = [
+    { level: 1, name: "Clear Creek", requiredScore: 0 },
+    { level: 2, name: "Willow Bend", requiredScore: 100 },
+    { level: 3, name: "Lotus Basin", requiredScore: 250 },
+    { level: 4, name: "Rapid Run", requiredScore: 450 },
+    { level: 5, name: "Emerald Delta", requiredScore: 700 },
+    { level: 6, name: "Ocean Gate", requiredScore: 1000 },
+  ];
+
   const TRASH_TYPES = [
-    { kind: "bottle", color: "#38bdf8", accent: "#e0f2fe", radius: 15, points: 10, damage: 10 },
-    { kind: "can", color: "#fb7185", accent: "#ffe4e6", radius: 13, points: 15, damage: 12 },
-    { kind: "bag", color: "#e2e8f0", accent: "#94a3b8", radius: 17, points: 20, damage: 14 },
+    { kind: "bottle", color: "#38bdf8", accent: "#e0f2fe", radius: 15, points: 10, coins: 2, damage: 10 },
+    { kind: "can", color: "#fb7185", accent: "#ffe4e6", radius: 13, points: 15, coins: 3, damage: 12 },
+    { kind: "bag", color: "#e2e8f0", accent: "#94a3b8", radius: 17, points: 20, coins: 4, damage: 14 },
   ];
 
   class RiverCleanerEngine {
@@ -60,6 +69,9 @@
       this.score = 0;
       this.health = 100;
       this.collectedThisRun = 0;
+      this.missedThisRun = 0;
+      this.coinsThisRun = 0;
+      this.wasteRun = { bottle: 0, can: 0, bag: 0 };
       this.elapsed = 0;
       this.scrollOffset = 0;
       this.waveTime = 0;
@@ -82,16 +94,36 @@
     }
 
     loadStats() {
-      const defaults = { bestScore: 0, gamesPlayed: 0, trashCollected: 0, lastScore: 0 };
+      const defaults = {
+        playerName: "River Guardian",
+        bestScore: 0,
+        totalScore: 0,
+        coins: 0,
+        gamesPlayed: 0,
+        trashCollected: 0,
+        totalMissed: 0,
+        lastScore: 0,
+        waste: { bottle: 0, can: 0, bag: 0 },
+      };
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
         if (!raw) return defaults;
         const parsed = JSON.parse(raw);
+        const waste = parsed.waste || {};
         return {
+          playerName: typeof parsed.playerName === "string" && parsed.playerName.trim() ? parsed.playerName.trim() : defaults.playerName,
           bestScore: Number(parsed.bestScore) || 0,
+          totalScore: Number(parsed.totalScore) || 0,
+          coins: Number(parsed.coins) || 0,
           gamesPlayed: Number(parsed.gamesPlayed) || 0,
           trashCollected: Number(parsed.trashCollected) || 0,
+          totalMissed: Number(parsed.totalMissed) || 0,
           lastScore: Number(parsed.lastScore) || 0,
+          waste: {
+            bottle: Number(waste.bottle) || 0,
+            can: Number(waste.can) || 0,
+            bag: Number(waste.bag) || 0,
+          },
         };
       } catch {
         return defaults;
@@ -198,6 +230,12 @@
 
       // Modal close buttons
       this.ui.closeDashboardBtn.addEventListener("click", () => this.showMainMenu());
+      this.ui.playerNameInput.addEventListener("input", () => {
+        const cleaned = this.ui.playerNameInput.value.trim();
+        this.stats.playerName = cleaned || "River Guardian";
+        this.saveStats();
+        this.updateAvatarInitials();
+      });
       this.ui.closeInstructionsBtn.addEventListener("click", () => this.showMainMenu());
       this.ui.closeSettingsBtn.addEventListener("click", () => {
         this.settings.difficulty = this.ui.difficultySelect.value;
@@ -320,6 +358,9 @@
       this.score = 0;
       this.health = 100;
       this.collectedThisRun = 0;
+      this.missedThisRun = 0;
+      this.coinsThisRun = 0;
+      this.wasteRun = { bottle: 0, can: 0, bag: 0 };
       this.elapsed = 0;
       this.spawnTimer = 0.6;
       this.trash = [];
@@ -347,7 +388,13 @@
     endGame() {
       this.state = GameState.GAME_OVER;
       this.stats.gamesPlayed += 1;
+      this.stats.totalScore += this.score;
+      this.stats.coins += this.coinsThisRun;
       this.stats.trashCollected += this.collectedThisRun;
+      this.stats.totalMissed += this.missedThisRun;
+      this.stats.waste.bottle += this.wasteRun.bottle;
+      this.stats.waste.can += this.wasteRun.can;
+      this.stats.waste.bag += this.wasteRun.bag;
       this.stats.lastScore = this.score;
       if (this.score > this.stats.bestScore) {
         this.stats.bestScore = this.score;
@@ -361,11 +408,66 @@
       this.syncDashboard();
     }
 
+    updateAvatarInitials() {
+      const words = (this.stats.playerName || "RC").trim().split(/\s+/);
+      const initials = words.length >= 2
+        ? (words[0][0] + words[1][0]).toUpperCase()
+        : words[0].slice(0, 2).toUpperCase();
+      this.ui.dashAvatar.textContent = initials || "RC";
+    }
+
+    getRank(level) {
+      if (level >= 6) return "Ocean Hero";
+      if (level >= 5) return "Delta Master";
+      if (level >= 4) return "River Captain";
+      if (level >= 3) return "Stream Keeper";
+      if (level >= 2) return "Eco Scout";
+      return "Rookie";
+    }
+
     syncDashboard() {
-      this.ui.dashBest.textContent = String(this.stats.bestScore);
-      this.ui.dashGames.textContent = String(this.stats.gamesPlayed);
-      this.ui.dashTrash.textContent = String(this.stats.trashCollected);
-      this.ui.dashLast.textContent = String(this.stats.lastScore);
+      const liveTotalScore = this.stats.totalScore + (this.state === GameState.PLAYING ? this.score : 0);
+      const liveCoins = this.stats.coins + (this.state === GameState.PLAYING ? this.coinsThisRun : 0);
+      const liveTrash = this.stats.trashCollected + (this.state === GameState.PLAYING ? this.collectedThisRun : 0);
+      const liveMissed = this.stats.totalMissed + (this.state === GameState.PLAYING ? this.missedThisRun : 0);
+      const totalSeen = liveTrash + liveMissed;
+      const safetyPct = totalSeen > 0 ? Math.round((liveTrash / totalSeen) * 100) : 100;
+
+      const unlocked = LEVELS.filter((lvl) => liveTotalScore >= lvl.requiredScore);
+      const currentLevel = unlocked[unlocked.length - 1] || LEVELS[0];
+      const nextLevel = LEVELS.find((lvl) => lvl.level === currentLevel.level + 1);
+
+      let progressPct = 100;
+      let progressLabel = `Max Level ${currentLevel.level} • ${currentLevel.name}`;
+      if (nextLevel) {
+        const span = nextLevel.requiredScore - currentLevel.requiredScore;
+        const gained = Math.max(0, liveTotalScore - currentLevel.requiredScore);
+        progressPct = Math.min(100, Math.round((gained / span) * 100));
+        progressLabel = `Level ${currentLevel.level} • ${progressPct}% to Level ${nextLevel.level}`;
+      }
+
+      this.ui.playerNameInput.value = this.stats.playerName;
+      this.updateAvatarInitials();
+      this.ui.dashRank.textContent = this.getRank(currentLevel.level);
+      this.ui.dashProgressLabel.textContent = progressLabel;
+      this.ui.dashProgressFill.style.width = `${progressPct}%`;
+      this.ui.dashGamesInline.textContent = `${this.stats.gamesPlayed} ${this.stats.gamesPlayed === 1 ? "run" : "runs"}`;
+
+      this.ui.dashTotalScore.textContent = String(liveTotalScore);
+      this.ui.dashBest.textContent = String(Math.max(this.stats.bestScore, this.score));
+      this.ui.dashCoins.textContent = String(liveCoins);
+      this.ui.dashTrash.textContent = String(liveTrash);
+      this.ui.dashWasteBreakdown.textContent =
+        `${this.stats.waste.bottle} bottles • ${this.stats.waste.can} cans • ${this.stats.waste.bag} bags`;
+      this.ui.dashSafety.textContent = `${safetyPct}%`;
+      this.ui.dashSafetyFill.style.width = `${safetyPct}%`;
+
+      this.ui.dashLevelsCount.textContent = `${unlocked.length} / ${LEVELS.length} Unlocked`;
+      this.ui.dashLevelsGrid.innerHTML = LEVELS.map((lvl) => {
+        const isUnlocked = liveTotalScore >= lvl.requiredScore;
+        const statusText = isUnlocked ? lvl.name : `${lvl.requiredScore} pts`;
+        return `<div class="level-chip ${isUnlocked ? "unlocked" : ""}"><strong>Lv.${lvl.level}</strong><span>${statusText}</span></div>`;
+      }).join("");
     }
 
     syncHud() {
@@ -508,7 +610,11 @@
 
         if (dist <= collectRadius + item.radius * 0.7) {
           this.score += item.points;
+          this.coinsThisRun += item.coins;
           this.collectedThisRun += 1;
+          if (this.wasteRun[item.kind] !== undefined) {
+            this.wasteRun[item.kind] += 1;
+          }
           if (this.settings.particles) {
             this.spawnCollectBurst(item.x, item.y, item.accent);
           }
@@ -518,6 +624,7 @@
         }
 
         if (item.y - item.radius > this.height) {
+          this.missedThisRun += 1;
           this.health = Math.max(0, this.health - item.damage * diff.damageScale);
           this.trash.splice(i, 1);
           this.syncHud();
@@ -798,10 +905,21 @@
     gameoverOverlay: document.getElementById("gameover-overlay"),
     finalScore: document.getElementById("final-score"),
     finalBest: document.getElementById("final-best"),
+    dashAvatar: document.getElementById("dash-avatar"),
+    playerNameInput: document.getElementById("player-name-input"),
+    dashRank: document.getElementById("dash-rank"),
+    dashProgressLabel: document.getElementById("dash-progress-label"),
+    dashProgressFill: document.getElementById("dash-progress-fill"),
+    dashGamesInline: document.getElementById("dash-games-inline"),
+    dashTotalScore: document.getElementById("dash-total-score"),
     dashBest: document.getElementById("dash-best"),
-    dashGames: document.getElementById("dash-games"),
+    dashCoins: document.getElementById("dash-coins"),
     dashTrash: document.getElementById("dash-trash"),
-    dashLast: document.getElementById("dash-last"),
+    dashWasteBreakdown: document.getElementById("dash-waste-breakdown"),
+    dashSafety: document.getElementById("dash-safety"),
+    dashSafetyFill: document.getElementById("dash-safety-fill"),
+    dashLevelsCount: document.getElementById("dash-levels-count"),
+    dashLevelsGrid: document.getElementById("dash-levels-grid"),
     difficultySelect: document.getElementById("difficulty-select"),
     soundToggle: document.getElementById("sound-toggle"),
     particlesToggle: document.getElementById("particles-toggle"),
