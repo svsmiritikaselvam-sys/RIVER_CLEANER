@@ -1,30 +1,79 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#eaf7f4">
-    <title>River Cleaner</title>
-    <link rel="stylesheet" href="css/style.css">
-    <script src="js/game.js" defer></script>
-  </head>
-  <body>
-    <main class="game-shell">
-      <header class="game-header">
-        <div>
-          <p class="eyebrow">A little care goes a long way</p>
-          <h1>River Cleaner</h1>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>River Cleaner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="River Cleaner game canvas"></canvas>
+
+    <header id="hud" class="hud hidden">
+      <div class="hud-group">
+        <div class="hud-stat">
+          <span class="hud-label">Score</span>
+          <span id="score-value" class="hud-value">0</span>
         </div>
-        <p class="score" aria-live="polite">Collected <span id="score">0</span></p>
-      </header>
+        <div class="hud-stat">
+          <span class="hud-label">Best</span>
+          <span id="best-value" class="hud-value">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">River Health</span>
+          <div class="health-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div id="health-fill" class="health-fill"></div>
+          </div>
+        </div>
+      </div>
 
-      <section class="game-panel" aria-label="River Cleaner game">
-        <canvas id="game-canvas" aria-label="River. Click or tap litter to collect it.">
-          Your browser does not support the HTML canvas.
-        </canvas>
-      </section>
+      <div class="hud-group">
+        <button id="pause-btn" class="btn btn-icon" type="button" aria-label="Pause game">⏸</button>
+      </div>
+    </header>
 
-      <p class="instructions">Click or tap the litter to clean up the river.</p>
-    </main>
-  </body>
+    <section id="start-overlay" class="overlay">
+      <div class="panel">
+        <h1>River Cleaner</h1>
+        <p class="subtitle">Steer your boat, scoop up drifting trash, and keep the river clean.</p>
+        <ul class="controls-list">
+          <li><strong>Move:</strong> Arrow keys, WASD, or drag / touch</li>
+          <li><strong>Pause:</strong> P or Space</li>
+        </ul>
+        <button id="start-btn" class="btn btn-primary" type="button">Start Cleaning</button>
+      </div>
+    </section>
+
+    <section id="pause-overlay" class="overlay hidden">
+      <div class="panel">
+        <h2>Paused</h2>
+        <div class="button-row">
+          <button id="resume-btn" class="btn btn-primary" type="button">Resume</button>
+          <button id="restart-from-pause-btn" class="btn btn-secondary" type="button">Restart</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="gameover-overlay" class="overlay hidden">
+      <div class="panel">
+        <h2>River Overwhelmed</h2>
+        <p class="subtitle">Too much pollution slipped past your boat.</p>
+        <div class="final-stats">
+          <div>
+            <span class="hud-label">Score</span>
+            <span id="final-score" class="hud-value">0</span>
+          </div>
+          <div>
+            <span class="hud-label">Best</span>
+            <span id="final-best" class="hud-value">0</span>
+          </div>
+        </div>
+        <button id="restart-btn" class="btn btn-primary" type="button">Play Again</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/game.js"></script>
+</body>
 </html>
