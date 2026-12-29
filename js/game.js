@@ -108,6 +108,9 @@
       this.butterflies = [];
       this.bankFlowers = [];
       this.animals = [];
+      this.logs = [];
+      this.pollutionZones = [];
+      this.currentZones = [];
 
       // Cleaning tool (scoop pulse) state & Web Audio context
       this.pulse = {
@@ -541,9 +544,17 @@
       this.trash = [];
       this.particles = [];
       this.popups = [];
+      this.logs = [];
+      this.pollutionZones = [];
+      this.currentZones = [];
+      this.hazardCooldown = 0;
       this.pulse.active = false;
       this.pulse.cooldown = 0;
       this.pointerActive = false;
+
+      if (!this.isTutorial) {
+        this.seedRiverHazards();
+      }
       this.player.x = this.width / 2;
       this.player.y = this.height - Math.max(92, this.height * 0.14);
 
@@ -771,6 +782,7 @@
       this.updatePlayer(dt);
       this.updateCleanPulse(dt);
       this.updateSpawner(dt, diff);
+      this.updateHazards(dt, currentSpeed);
       this.updateTrash(dt, currentSpeed, diff);
       this.updateParticles(dt);
       this.updatePopups(dt);
@@ -1089,6 +1101,196 @@
       }
     }
 
+    seedRiverHazards() {
+      const riverSpan = Math.max(80, this.width - this.bankWidth * 2);
+      const isPolluted = this.gameMode === "polluted";
+
+      this.logs = [];
+      const logCount = isPolluted ? 4 : 2;
+      for (let i = 0; i < logCount; i += 1) {
+        this.logs.push({
+          x: this.bankWidth + 55 + Math.random() * Math.max(40, riverSpan - 110),
+          y: -120 - i * 260,
+          width: 68 + Math.random() * 28,
+          height: 18,
+          vx: (Math.random() > 0.5 ? 1 : -1) * (isPolluted ? 38 : 22),
+          angle: (Math.random() - 0.5) * 0.25,
+        });
+      }
+
+      this.pollutionZones = [];
+      const zoneCount = isPolluted ? 3 : 1;
+      for (let i = 0; i < zoneCount; i += 1) {
+        this.pollutionZones.push({
+          x: this.bankWidth + 70 + Math.random() * Math.max(40, riverSpan - 140),
+          y: -220 - i * 320,
+          rx: 42 + Math.random() * 18,
+          ry: 26 + Math.random() * 12,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+
+      this.currentZones = [];
+      for (let i = 0; i < 2; i += 1) {
+        this.currentZones.push({
+          x: this.bankWidth + riverSpan * (i === 0 ? 0.3 : 0.7),
+          y: i * (this.height * 0.55) - 100,
+          width: 58,
+          height: 160,
+          pushX: i === 0 ? 115 : -115,
+        });
+      }
+    }
+
+    updateHazards(dt, currentSpeed) {
+      if (this.isTutorial) return;
+      const riverSpan = Math.max(80, this.width - this.bankWidth * 2);
+      const minX = this.bankWidth + 46;
+      const maxX = this.width - this.bankWidth - 46;
+      this.hazardCooldown = Math.max(0, (this.hazardCooldown || 0) - dt);
+
+      // Directional water currents push the boat smoothly sideways
+      for (const cz of this.currentZones) {
+        cz.y += currentSpeed * 0.45 * dt;
+        if (cz.y - cz.height / 2 > this.height + 60) {
+          cz.y = -cz.height;
+          cz.x = this.bankWidth + 50 + Math.random() * Math.max(40, riverSpan - 100);
+        }
+        if (
+          Math.abs(this.player.x - cz.x) < cz.width / 2 + this.player.width * 0.35 &&
+          Math.abs(this.player.y - cz.y) < cz.height / 2 + this.player.height * 0.3
+        ) {
+          this.player.vx += cz.pushX * dt * 2.8;
+        }
+      }
+
+      // Floating logs (moving obstacles)
+      for (const log of this.logs) {
+        log.y += currentSpeed * 0.78 * dt;
+        log.x += log.vx * dt;
+        if (log.x < minX) {
+          log.x = minX;
+          log.vx = Math.abs(log.vx);
+        } else if (log.x > maxX) {
+          log.x = maxX;
+          log.vx = -Math.abs(log.vx);
+        }
+        if (log.y > this.height + 70) {
+          log.y = -110 - Math.random() * 140;
+          log.x = minX + Math.random() * Math.max(20, maxX - minX);
+        }
+        const hitX = Math.abs(this.player.x - log.x) < log.width * 0.46 + this.player.width * 0.32;
+        const hitY = Math.abs(this.player.y - log.y) < log.height * 0.65 + this.player.height * 0.32;
+        if (hitX && hitY && this.hazardCooldown <= 0) {
+          this.hazardCooldown = 1.1;
+          this.health = Math.max(0, this.health - 8);
+          this.safeStreak = 0;
+          this.spawnPopup(this.player.x, this.player.y - 26, "Log Hit! -8", "#fca5a5");
+          this.playSound("miss");
+          this.syncHud();
+          if (this.health <= 0) {
+            this.endGame();
+            return;
+          }
+        }
+      }
+
+      // Dangerous pollution zones (oil/toxic slicks)
+      for (const z of this.pollutionZones) {
+        z.phase += dt * 3;
+        z.y += currentSpeed * 0.62 * dt;
+        if (z.y - z.ry > this.height + 60) {
+          z.y = -z.ry - 140 - Math.random() * 180;
+          z.x = minX + Math.random() * Math.max(20, maxX - minX);
+        }
+        const nx = (this.player.x - z.x) / (z.rx + 8);
+        const ny = (this.player.y - z.y) / (z.ry + 8);
+        if (nx * nx + ny * ny <= 1 && this.hazardCooldown <= 0) {
+          this.hazardCooldown = 0.9;
+          this.health = Math.max(0, this.health - 5);
+          this.spawnPopup(this.player.x, this.player.y - 22, "Toxic Zone! -5", "#c084fc");
+          this.playSound("miss");
+          this.syncHud();
+          if (this.health <= 0) {
+            this.endGame();
+            return;
+          }
+        }
+      }
+    }
+
+    drawHazards(ctx) {
+      if (this.isTutorial) return;
+
+      // Water current lanes
+      for (const cz of this.currentZones) {
+        ctx.save();
+        ctx.translate(cz.x, cz.y);
+        ctx.fillStyle = "rgba(186, 242, 255, 0.14)";
+        ctx.strokeStyle = "rgba(186, 242, 255, 0.36)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-cz.width / 2, -cz.height / 2, cz.width, cz.height, 18);
+        ctx.fill();
+        ctx.stroke();
+
+        // Directional chevron arrows
+        const dir = cz.pushX > 0 ? 1 : -1;
+        ctx.strokeStyle = "rgba(224, 248, 255, 0.65)";
+        ctx.lineWidth = 2.5;
+        for (let y = -cz.height / 2 + 30; y < cz.height / 2 - 15; y += 36) {
+          const shift = Math.sin(this.waveTime * 4 + y * 0.05) * 4 * dir;
+          ctx.beginPath();
+          ctx.moveTo(-7 * dir + shift, y - 6);
+          ctx.lineTo(5 * dir + shift, y);
+          ctx.lineTo(-7 * dir + shift, y + 6);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Dangerous pollution zones (toxic oil slicks)
+      for (const z of this.pollutionZones) {
+        const pulse = 1 + Math.sin(z.phase) * 0.07;
+        ctx.save();
+        ctx.translate(z.x, z.y);
+        ctx.fillStyle = "rgba(88, 28, 135, 0.42)";
+        ctx.strokeStyle = "rgba(192, 132, 252, 0.7)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, z.rx * pulse, z.ry * pulse, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "rgba(233, 213, 255, 0.25)";
+        ctx.beginPath();
+        ctx.ellipse(-z.rx * 0.2, -z.ry * 0.15, z.rx * 0.45, z.ry * 0.3, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Floating logs
+      for (const log of this.logs) {
+        ctx.save();
+        ctx.translate(log.x, log.y);
+        ctx.rotate(log.angle);
+        ctx.fillStyle = "rgba(3, 24, 36, 0.32)";
+        ctx.beginPath();
+        ctx.roundRect(-log.width / 2, -log.height / 2 + 5, log.width, log.height, 8);
+        ctx.fill();
+        ctx.fillStyle = "#78350f";
+        ctx.beginPath();
+        ctx.roundRect(-log.width / 2, -log.height / 2, log.width, log.height, 8);
+        ctx.fill();
+        ctx.fillStyle = "#a16207";
+        ctx.fillRect(-log.width / 2 + 10, -4, log.width - 20, 4);
+        ctx.fillStyle = "#d6b084";
+        ctx.beginPath();
+        ctx.ellipse(-log.width / 2 + 4, 0, 5, log.height * 0.44, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     updateSpawner(dt, diff) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
@@ -1275,6 +1477,7 @@
       this.drawBanks(ctx);
 
       if (this.state === GameState.PLAYING || this.state === GameState.PAUSED || this.state === GameState.GAME_OVER) {
+        this.drawHazards(ctx);
         this.drawCleanPulse(ctx);
         this.drawTrash(ctx);
         this.drawPlayer(ctx);
