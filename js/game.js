@@ -47,13 +47,18 @@
       this.height = 0;
       this.bankWidth = 64;
 
-      // Player boat
+      // Player boat & animated river-cleaner character
       this.player = {
         x: 0,
         y: 0,
-        width: 48,
-        height: 68,
+        vx: 0,
+        tilt: 0,
+        width: 52,
+        height: 74,
         speed: 380,
+        animPhase: 0,
+        scoopTimer: 0,
+        scoopAngle: -Math.PI / 2,
       };
 
       // Input state
@@ -636,6 +641,7 @@
     }
 
     updatePlayer(dt) {
+      const prevX = this.player.x;
       let dir = 0;
       if (this.keys.has("arrowleft") || this.keys.has("a")) dir -= 1;
       if (this.keys.has("arrowright") || this.keys.has("d")) dir += 1;
@@ -649,6 +655,17 @@
       }
 
       this.player.x = this.clampToRiver(this.player.x, this.player.width / 2);
+
+      // Motion lean & animation timers for the river-cleaner character
+      this.player.vx = dt > 0 ? (this.player.x - prevX) / dt : 0;
+      const targetTilt = Math.max(-0.22, Math.min(0.22, this.player.vx / 1400));
+      this.player.tilt += (targetTilt - this.player.tilt) * Math.min(1, dt * 10);
+      const speedFactor = 1 + Math.min(1.8, Math.abs(this.player.vx) / 220);
+      this.player.animPhase += dt * 4.5 * speedFactor;
+
+      if (this.player.scoopTimer > 0) {
+        this.player.scoopTimer = Math.max(0, this.player.scoopTimer - dt);
+      }
     }
 
     updateSpawner(dt, diff) {
@@ -697,6 +714,8 @@
           this.score += item.points;
           this.coinsThisRun += item.coins;
           this.collectedThisRun += 1;
+          this.player.scoopTimer = 0.28;
+          this.player.scoopAngle = Math.atan2(dy, dx);
           if (this.wasteRun[item.kind] !== undefined) {
             this.wasteRun[item.kind] += 1;
           }
@@ -1032,10 +1051,25 @@
       }
     }
 
+    drawPlayer(ctx) {
+      this.drawBoatSprite(
+        ctx,
+        this.player.x,
+        this.player.y,
+        this.player.width,
+        this.player.height,
+        this.player.tilt,
+        this.player.animPhase,
+        this.player.scoopTimer,
+        this.player.scoopAngle
+      );
+    }
+
     drawMenuBoat(ctx) {
       const bobX = this.width * 0.5 + Math.sin(this.waveTime * 0.9) * Math.min(90, this.width * 0.12);
       const bobY = this.height * 0.86 + Math.cos(this.waveTime * 1.6) * 5;
-      this.drawBoatSprite(ctx, bobX, bobY, 46, 66);
+      const tilt = Math.cos(this.waveTime * 0.9) * 0.08;
+      this.drawBoatSprite(ctx, bobX, bobY, 50, 72, tilt, this.waveTime * 3.5, 0, -Math.PI / 2);
     }
 
     drawTrash(ctx) {
@@ -1075,45 +1109,113 @@
       }
     }
 
-    drawPlayer(ctx) {
-      this.drawBoatSprite(ctx, this.player.x, this.player.y, this.player.width, this.player.height);
-    }
-
-    drawBoatSprite(ctx, x, y, width, height) {
+    drawBoatSprite(ctx, x, y, width, height, tilt = 0, animPhase = 0, scoopTimer = 0, scoopAngle = -Math.PI / 2) {
       ctx.save();
       ctx.translate(x, y);
+      ctx.rotate(tilt);
 
-      // Boat wake
-      ctx.strokeStyle = "rgba(224, 248, 255, 0.4)";
+      // Animated boat wake
+      const wakeSwing = Math.sin(animPhase * 1.4) * 3;
+      ctx.strokeStyle = "rgba(224, 248, 255, 0.45)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(-width * 0.35, height * 0.42);
-      ctx.lineTo(-width * 0.65, height * 0.78);
+      ctx.lineTo(-width * 0.68 - wakeSwing, height * 0.82);
       ctx.moveTo(width * 0.35, height * 0.42);
-      ctx.lineTo(width * 0.65, height * 0.78);
+      ctx.lineTo(width * 0.68 + wakeSwing, height * 0.82);
       ctx.stroke();
 
-      // Hull
+      // Boat hull
       ctx.fillStyle = "#f97316";
       ctx.beginPath();
       ctx.moveTo(0, -height / 2);
-      ctx.quadraticCurveTo(width / 2, -height * 0.08, width * 0.4, height / 2);
-      ctx.lineTo(-width * 0.4, height / 2);
+      ctx.quadraticCurveTo(width / 2, -height * 0.08, width * 0.42, height / 2);
+      ctx.lineTo(-width * 0.42, height / 2);
       ctx.quadraticCurveTo(-width / 2, -height * 0.08, 0, -height / 2);
       ctx.closePath();
       ctx.fill();
 
-      // Deck & cabin
+      // Inner wooden deck
       ctx.fillStyle = "#fff7ed";
       ctx.beginPath();
-      ctx.roundRect(-width * 0.28, -height * 0.14, width * 0.56, height * 0.48, 8);
+      ctx.roundRect(-width * 0.3, -height * 0.18, width * 0.6, height * 0.54, 10);
       ctx.fill();
 
-      ctx.fillStyle = "#0ea5e9";
+      // Animated waste collection scoop net
+      const isScooping = scoopTimer > 0;
+      const scoopProgress = isScooping ? Math.sin((scoopTimer / 0.28) * Math.PI) : 0;
+      const netAngle = isScooping
+        ? scoopAngle - tilt
+        : -Math.PI / 2 + Math.sin(animPhase * 0.9) * 0.22;
+      const handleLen = 30 + scoopProgress * 18;
+      const handX = 8;
+      const handY = -4;
+      const netX = handX + Math.cos(netAngle) * handleLen;
+      const netY = handY + Math.sin(netAngle) * handleLen;
+
+      // Pole
+      ctx.strokeStyle = "#d97706";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.roundRect(-width * 0.2, -height * 0.08, width * 0.4, height * 0.18, 5);
+      ctx.moveTo(handX, handY);
+      ctx.lineTo(netX, netY);
+      ctx.stroke();
+
+      // Scoop net hoop & mesh
+      ctx.save();
+      ctx.translate(netX, netY);
+      ctx.rotate(netAngle + Math.PI / 2);
+      ctx.fillStyle = isScooping ? "rgba(56, 189, 248, 0.55)" : "rgba(224, 242, 254, 0.42)";
+      ctx.strokeStyle = "#0ea5e9";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // River-cleaner character (shoulders, safety vest, bobbing head, eco cap)
+      const bodyBob = Math.sin(animPhase) * 1.6;
+      ctx.save();
+      ctx.translate(0, 4 + bodyBob);
+
+      // Shoulders / bright eco safety vest
+      ctx.fillStyle = "#10b981";
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 13, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(-10, 3, 20, 4);
+
+      // Arms (animated reaching toward the scoop pole)
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-10, 4);
+      ctx.lineTo(handX - 4, handY);
+      ctx.moveTo(10, 4);
+      ctx.lineTo(handX, handY);
+      ctx.stroke();
+
+      // Head
+      ctx.fillStyle = "#fed7aa";
+      ctx.beginPath();
+      ctx.arc(0, -4, 9, 0, Math.PI * 2);
       ctx.fill();
 
+      // Eco cap & visor
+      ctx.fillStyle = "#0284c7";
+      ctx.beginPath();
+      ctx.arc(0, -6, 9, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = "#0369a1";
+      ctx.beginPath();
+      ctx.roundRect(-8, -9, 16, 4, 2);
+      ctx.fill();
+
+      ctx.restore();
       ctx.restore();
     }
 
